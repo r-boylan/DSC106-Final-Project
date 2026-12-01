@@ -57,6 +57,8 @@ let activeSource = "all";
 
 let countries;
 let regionData = [];
+let regionLookup = new Map(); // country -> year -> row
+let yearRanks = new Map();    // year -> country -> rank (1 = highest AOD)
 let dataByYear = new Map();
 
 const countryLayer = svg.append("g");
@@ -71,6 +73,8 @@ const zoom = d3.zoom()
   .extent([[0, 0], [width, height]])
   .on("zoom", (event) => {
     currentTransform = event.transform;
+
+    if (event.sourceEvent?.type === "mousemove") hideTooltip();
 
     // Move/scale the country outlines (SVG)
     countryLayer.attr("transform", currentTransform);
@@ -238,6 +242,116 @@ function updateCountries() {
     .style("pointer-events", "all");
 }
 
+// ---------- Hover tooltip ----------
+const tooltip = d3.select("body")
+  .append("div")
+  .attr("class", "map-tooltip")
+  .attr("hidden", true);
+
+function displayNameOf(name) {
+  return name === "USA" ? "United States" : name;
+}
+
+function sourceOf(name) {
+  const labels = {
+    dust: "Dust",
+    wildfire: "Wildfire smoke",
+    pollution: "Pollution"
+  };
+
+  const match = Object.keys(aerosolRegions)
+    .find(source => aerosolRegions[source].includes(name));
+
+  return match ? labels[match] : null;
+}
+
+function getRanks(year) {
+  if (!yearRanks.has(year)) {
+    const rows = regionData
+      .filter(d => d.year === year && d.aod != null)
+      .sort((a, b) => b.aod - a.aod);
+
+    yearRanks.set(
+      year,
+      { total: rows.length, ranks: new Map(rows.map((d, i) => [d.country, i + 1])) }
+    );
+  }
+
+  return yearRanks.get(year);
+}
+
+function showTooltip(event, d) {
+  const name = d.properties.name;
+  const byYear = regionLookup.get(name);
+  const current = byYear?.get(selectedYear);
+  const first = byYear?.get(2003);
+  const source = sourceOf(name);
+
+  let html = `<strong>${displayNameOf(name)}</strong>`;
+
+  if (current) {
+    const { total, ranks } = getRanks(selectedYear);
+    const level = current.aod < 0.1 ? "Low" : current.aod < 0.25 ? "Moderate" : "High";
+
+    html += `
+      <dl>
+        <dt>AOD in ${selectedYear}</dt>
+        <dd>
+          <span class="swatch" style="background:${colorScale(current.aod)}"></span>
+          ${current.aod.toFixed(3)} (${level})
+        </dd>
+        <dt>Rank</dt>
+        <dd>#${ranks.get(name)} of ${total} countries</dd>
+    `;
+
+    if (first && selectedYear !== 2003) {
+      const change = (current.aod - first.aod) / first.aod;
+      const arrow = change > 0 ? "▲" : change < 0 ? "▼" : "";
+      html += `
+        <dt>Since 2003</dt>
+        <dd class="${change > 0 ? "up" : "down"}">
+          ${arrow} ${d3.format("+.0%")(change)}
+        </dd>
+      `;
+    }
+
+    html += `</dl>`;
+  } else {
+    html += `<p>No AOD data for ${selectedYear}.</p>`;
+  }
+
+  if (source) {
+    html += `<p class="tag">Main source: ${source}</p>`;
+  }
+
+  html += `<p class="hint">Click to see the trend</p>`;
+
+  tooltip.html(html).attr("hidden", null);
+  moveTooltip(event);
+}
+
+function moveTooltip(event) {
+  const node = tooltip.node();
+  const pad = 14;
+
+  let left = event.clientX + pad;
+  let top = event.clientY + pad;
+
+  // keep the tooltip on screen
+  if (left + node.offsetWidth > window.innerWidth) {
+    left = event.clientX - node.offsetWidth - pad;
+  }
+  if (top + node.offsetHeight > window.innerHeight) {
+    top = event.clientY - node.offsetHeight - pad;
+  }
+
+  tooltip.style("left", `${left}px`).style("top", `${top}px`);
+}
+
+function hideTooltip() {
+  tooltip.attr("hidden", true);
+}
+
 function updateMap() {
   drawHeatmap();
   updateCountries();
@@ -353,6 +467,7 @@ Promise.all([
 .then(([world, map, regions]) => {
   dataByYear = d3.group(map, d => d.year);
   regionData = regions;
+  regionLookup = d3.index(regions, d => d.country, d => d.year);
 
   countries = countryLayer.selectAll(".country")
     .data(world.features)
@@ -361,6 +476,9 @@ Promise.all([
     .attr("d", path)
     .attr("vector-effect", "non-scaling-stroke")
     .style("cursor", "pointer")
+    .on("mouseenter", showTooltip)
+    .on("mousemove", moveTooltip)
+    .on("mouseleave", hideTooltip)
     .on("click", function(event, d) {
       selectedCountry = d.properties.name;
       updateCountries();
