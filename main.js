@@ -1,4 +1,3 @@
-
 const slider = document.querySelector("#year");
 const yearValue = document.querySelector("#year-value");
 
@@ -13,9 +12,12 @@ const mapContainer = d3.select("#map")
 
 mapContainer.selectAll("svg, canvas").remove();
 
+// Draw the canvas at 2x (or the screen's pixel ratio) so it stays sharp when zoomed
+const pixelRatio = Math.max(2, window.devicePixelRatio || 1);
+
 const canvas = mapContainer.append("canvas")
-  .attr("width", width)
-  .attr("height", height)
+  .attr("width", width * pixelRatio)
+  .attr("height", height * pixelRatio)
   .style("position", "absolute")
   .style("inset", "0")
   .style("width", "100%")
@@ -59,22 +61,37 @@ let dataByYear = new Map();
 
 const countryLayer = svg.append("g");
 
-function drawHeatmap() {
-  ctx.clearRect(0, 0, width, height);
+// ---------- Zoom & pan ----------
+// The current zoom transform (k = scale, x/y = translation)
+let currentTransform = d3.zoomIdentity;
 
-  ctx.fillStyle = "#e5edf4";
-  ctx.fillRect(0, 0, width, height);
+const zoom = d3.zoom()
+  .scaleExtent([1, 8])
+  .translateExtent([[0, 0], [width, height]])
+  .extent([[0, 0], [width, height]])
+  .on("zoom", (event) => {
+    currentTransform = event.transform;
 
-  ctx.save();
+    // Move/scale the country outlines (SVG)
+    countryLayer.attr("transform", currentTransform);
 
-  ctx.beginPath();
-  canvasPath({ type: "Sphere" });
-  ctx.clip();
+    // Redraw the AOD heat map (canvas) with the same transform
+    drawHeatmap();
+  });
 
-  ctx.fillStyle = "#f4f7fa";
-  ctx.fillRect(0, 0, width, height);
+svg.call(zoom);
 
-  const yearData = dataByYear.get(selectedYear) || [];
+// Double-click a country opens its chart instead of zooming
+svg.on("dblclick.zoom", null);
+
+// Projected grid cells are cached per year, so zooming only re-paints
+const cellCache = new Map();
+
+function getCells(year) {
+  if (cellCache.has(year)) return cellCache.get(year);
+
+  const yearData = dataByYear.get(year) || [];
+  const cells = [];
 
   for (const d of yearData) {
     const lon = d.longitude;
@@ -89,15 +106,77 @@ function drawHeatmap() {
 
     if (corners.some(point => !point)) continue;
 
+    cells.push({ corners, color: colorScale(d.aod) });
+  }
+
+  cellCache.set(year, cells);
+  return cells;
+}
+
+function zoomBy(factor) {
+  svg.transition().duration(400).call(zoom.scaleBy, factor);
+}
+
+function resetZoom() {
+  svg.transition().duration(600).call(zoom.transform, d3.zoomIdentity);
+}
+
+// Zoom controls overlaid on the map
+const zoomControls = mapContainer.append("div")
+  .attr("class", "zoom-controls");
+
+zoomControls.append("button")
+  .attr("type", "button")
+  .attr("aria-label", "Zoom in")
+  .text("+")
+  .on("click", () => zoomBy(1.6));
+
+zoomControls.append("button")
+  .attr("type", "button")
+  .attr("aria-label", "Zoom out")
+  .text("−")
+  .on("click", () => zoomBy(1 / 1.6));
+
+zoomControls.append("button")
+  .attr("type", "button")
+  .text("Reset")
+  .on("click", resetZoom);
+
+function drawHeatmap() {
+  const t = currentTransform;
+
+  // Reset, clear, then apply pixel ratio + zoom transform
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  ctx.fillStyle = "#e5edf4";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.setTransform(
+    pixelRatio * t.k, 0,
+    0, pixelRatio * t.k,
+    pixelRatio * t.x, pixelRatio * t.y
+  );
+
+  ctx.save();
+
+  ctx.beginPath();
+  canvasPath({ type: "Sphere" });
+  ctx.clip();
+
+  ctx.fillStyle = "#f4f7fa";
+  ctx.fillRect(0, 0, width, height);
+
+  for (const cell of getCells(selectedYear)) {
+    const c = cell.corners;
+
     ctx.beginPath();
-    ctx.moveTo(corners[0][0], corners[0][1]);
-
-    for (let i = 1; i < corners.length; i++) {
-      ctx.lineTo(corners[i][0], corners[i][1]);
-    }
-
+    ctx.moveTo(c[0][0], c[0][1]);
+    ctx.lineTo(c[1][0], c[1][1]);
+    ctx.lineTo(c[2][0], c[2][1]);
+    ctx.lineTo(c[3][0], c[3][1]);
     ctx.closePath();
-    ctx.fillStyle = colorScale(d.aod);
+    ctx.fillStyle = cell.color;
     ctx.fill();
   }
 
@@ -280,6 +359,7 @@ Promise.all([
     .join("path")
     .attr("class", "country")
     .attr("d", path)
+    .attr("vector-effect", "non-scaling-stroke")
     .style("cursor", "pointer")
     .on("click", function(event, d) {
       selectedCountry = d.properties.name;
