@@ -142,3 +142,80 @@ body {
 .zoom-controls button:hover {
   background: #f0f4ff;
 }
+
+/* Hover tooltip on the map */
+.country:hover {
+  stroke: #111;
+  stroke-width: 1.5px;
+}
+
+.map-tooltip {
+  position: fixed;
+  z-index: 10;
+  min-width: 180px;
+  max-width: 260px;
+  padding: 10px 12px;
+  background: white;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 18%);
+  font-size: 13px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.map-tooltip[hidden] {
+  display: none;
+}
+
+.map-tooltip strong {
+  display: block;
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+
+.map-tooltip dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 0;
+}
+
+.map-tooltip dt {
+  color: #666;
+}
+
+.map-tooltip dd {
+  margin: 0;
+  font-weight: bold;
+}
+
+.map-tooltip .swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 4px;
+  border: 1px solid rgb(0 0 0 / 20%);
+}
+
+.map-tooltip .up {
+  color: #c0392b;
+}
+
+.map-tooltip .down {
+  color: #1e8449;
+}
+
+.map-tooltip p {
+  margin: 6px 0 0;
+}
+
+.map-tooltip .tag {
+  color: #1d4ed8;
+}
+
+.map-tooltip .hint {
+  color: #888;
+  font-size: 12px;
+}
