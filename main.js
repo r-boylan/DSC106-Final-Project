@@ -41,19 +41,20 @@ const projection = d3.geoNaturalEarth1()
 const path = d3.geoPath().projection(projection);
 const canvasPath = d3.geoPath(projection, ctx);
 
-const aerosolRegions = {
-  dust: ["Algeria", "Egypt", "Saudi Arabia", "Sudan", "Niger"],
-  wildfire: ["Australia", "Canada", "USA"],
-  pollution: ["India", "China"]
-};
-
 const colorScale = d3.scaleSequential(d3.interpolateYlOrRd)
   .domain([0.05, 0.4])
   .clamp(true);
 
 let selectedYear = +slider.value;
 let selectedCountry = null;
-let activeSource = "all";
+let activeLayer = "aod";
+
+let smokeData = [];
+let smokeByYear = new Map();
+
+const smokeColorScale = d3.scaleSequential(d3.interpolateBlues)
+  .domain([1, 40])
+  .clamp(true);
 
 let countries;
 let regionData = [];
@@ -117,6 +118,33 @@ function getCells(year) {
   return cells;
 }
 
+function getSmokeCells(year) {
+  const yearData = smokeByYear.get(year) || [];
+  const cells = [];
+
+  for (const d of yearData) {
+    const lon = d.longitude;
+    const lat = d.latitude;
+
+    const corners = [
+      [lon - 1, lat - 1],
+      [lon + 1, lat - 1],
+      [lon + 1, lat + 1],
+      [lon - 1, lat + 1]
+    ].map(point => projection(point));
+
+    if (corners.some(point => !point)) continue;
+
+    cells.push({
+      corners,
+      smokeDays: d.smoke_days,
+      color: smokeColorScale(d.smoke_days)
+    });
+  }
+
+  return cells;
+}
+
 function zoomBy(factor) {
   svg.transition().duration(400).call(zoom.scaleBy, factor);
 }
@@ -149,7 +177,6 @@ zoomControls.append("button")
 function drawHeatmap() {
   const t = currentTransform;
 
-  // Reset, clear, then apply pixel ratio + zoom transform
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -171,17 +198,45 @@ function drawHeatmap() {
   ctx.fillStyle = "#f4f7fa";
   ctx.fillRect(0, 0, width, height);
 
-  for (const cell of getCells(selectedYear)) {
-    const c = cell.corners;
+  // AOD layer
+  if (activeLayer === "aod" || activeLayer === "combined") {
+    for (const cell of getCells(selectedYear)) {
+      const c = cell.corners;
 
-    ctx.beginPath();
-    ctx.moveTo(c[0][0], c[0][1]);
-    ctx.lineTo(c[1][0], c[1][1]);
-    ctx.lineTo(c[2][0], c[2][1]);
-    ctx.lineTo(c[3][0], c[3][1]);
-    ctx.closePath();
-    ctx.fillStyle = cell.color;
-    ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(c[0][0], c[0][1]);
+      ctx.lineTo(c[1][0], c[1][1]);
+      ctx.lineTo(c[2][0], c[2][1]);
+      ctx.lineTo(c[3][0], c[3][1]);
+      ctx.closePath();
+
+      ctx.fillStyle = cell.color;
+      ctx.fill();
+    }
+  }
+
+  // HMS smoke layer
+  if (activeLayer === "smoke" || activeLayer === "combined") {
+    for (const cell of getSmokeCells(selectedYear)) {
+      const c = cell.corners;
+
+      ctx.beginPath();
+      ctx.moveTo(c[0][0], c[0][1]);
+      ctx.lineTo(c[1][0], c[1][1]);
+      ctx.lineTo(c[2][0], c[2][1]);
+      ctx.lineTo(c[3][0], c[3][1]);
+      ctx.closePath();
+
+      if (activeLayer === "smoke") {
+        ctx.fillStyle = cell.color;
+        ctx.fill();
+      } else {
+        // Outline smoke-observed grid cells over the AOD map
+        ctx.strokeStyle = "#111827";
+        ctx.lineWidth = 1.1 / t.k;
+        ctx.stroke();
+      }
+    }
   }
 
   ctx.restore();
@@ -191,54 +246,19 @@ function updateCountries() {
   if (!countries) return;
 
   countries
-    .attr("fill", d => {
-      const name = d.properties.name;
-
-      if (name === selectedCountry) {
-        return "rgba(37, 99, 235, 0.25)";
-      }
-
-      if (
-        activeSource !== "all" &&
-        aerosolRegions[activeSource].includes(name)
-      ) {
-        return "rgba(37, 99, 235, 0.35)";
-      }
-
-      return "transparent";
-    })
-    .attr("stroke", d => {
-      const name = d.properties.name;
-
-      if (name === selectedCountry) {
-        return "#1d4ed8";
-      }
-
-      if (
-        activeSource !== "all" &&
-        aerosolRegions[activeSource].includes(name)
-      ) {
-        return "#1d4ed8";
-      }
-
-      return "#64748b";
-    })
-    .attr("stroke-width", d => {
-      const name = d.properties.name;
-
-      if (name === selectedCountry) {
-        return 2.5;
-      }
-
-      if (
-        activeSource !== "all" &&
-        aerosolRegions[activeSource].includes(name)
-      ) {
-        return 2;
-      }
-
-      return 0.5;
-    })
+    .attr("fill", d =>
+      d.properties.name === selectedCountry
+        ? "rgba(37, 99, 235, 0.25)"
+        : "transparent"
+    )
+    .attr("stroke", d =>
+      d.properties.name === selectedCountry
+        ? "#1d4ed8"
+        : "#64748b"
+    )
+    .attr("stroke-width", d =>
+      d.properties.name === selectedCountry ? 2.5 : 0.5
+    )
     .style("pointer-events", "all");
 }
 
@@ -285,7 +305,6 @@ function showTooltip(event, d) {
   const byYear = regionLookup.get(name);
   const current = byYear?.get(selectedYear);
   const first = byYear?.get(2003);
-  const source = sourceOf(name);
 
   let html = `<strong>${displayNameOf(name)}</strong>`;
 
@@ -320,10 +339,6 @@ function showTooltip(event, d) {
     html += `<p>No AOD data for ${selectedYear}.</p>`;
   }
 
-  if (source) {
-    html += `<p class="tag">Main source: ${source}</p>`;
-  }
-
   html += `<p class="hint">Click to see the trend</p>`;
 
   tooltip.html(html).attr("hidden", null);
@@ -355,6 +370,30 @@ function hideTooltip() {
 function updateMap() {
   drawHeatmap();
   updateCountries();
+}
+
+function updateLegend() {
+  const legend = d3.select("#map-legend");
+
+  if (activeLayer === "aod") {
+    legend.html(`
+      <span>Low AOD</span>
+      <div class="legend-color"></div>
+      <span>High AOD</span>
+    `);
+  } else if (activeLayer === "smoke") {
+    legend.html(`
+      <span>Fewer smoke days</span>
+      <div class="legend-color smoke-legend"></div>
+      <span>More smoke days</span>
+    `);
+  } else {
+    legend.html(`
+      <span>AOD: yellow–red</span>
+      <span class="smoke-outline-key"></span>
+      <span>HMS smoke-observed cells</span>
+    `);
+  }
 }
 
 function drawChart(country) {
@@ -462,12 +501,17 @@ function drawChart(country) {
 Promise.all([
   d3.json("data/world.geojson"),
   d3.csv("data/aod_map.csv", d3.autoType),
-  d3.csv("data/aod_regions.csv", d3.autoType)
+  d3.csv("data/aod_regions.csv", d3.autoType),
+  d3.csv("data/processed/hms_smoke_grid_2deg_annual.csv", d3.autoType)
 ])
-.then(([world, map, regions]) => {
+.then(([world, map, regions, smoke]) => {
   dataByYear = d3.group(map, d => d.year);
+
   regionData = regions;
   regionLookup = d3.index(regions, d => d.country, d => d.year);
+
+  smokeData = smoke;
+  smokeByYear = d3.group(smokeData, d => d.year);
 
   countries = countryLayer.selectAll(".country")
     .data(world.features)
@@ -487,13 +531,16 @@ Promise.all([
 
   updateMap();
 
+  updateLegend();
+
   d3.select("#chart")
     .html("<p>Click a country to view its aerosol optical depth trend.</p>");
 })
 .catch(error => {
-  console.error("Error loading NASA data:", error);
+  console.error("Error loading project data:", error);
+
   d3.select("#chart")
-    .text("Unable to load NASA data. Check the browser console.");
+    .text("Unable to load project data. Check the browser console.");
 });
 
 slider.addEventListener("input", function() {
@@ -509,15 +556,13 @@ slider.addEventListener("input", function() {
 
 d3.selectAll(".buttons button")
   .on("click", function() {
-    activeSource = this.dataset.source;
+    activeLayer = this.dataset.layer;
 
     d3.selectAll(".buttons button")
-      .style("background-color", "#f0f0f0")
-      .style("color", "#333");
+      .classed("active", false);
 
     d3.select(this)
-      .style("background-color", "#4169e1")
-      .style("color", "white");
+      .classed("active", true);
 
-    updateCountries();
+    updateMap();
   });

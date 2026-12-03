@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -11,40 +10,60 @@
 <body>
 
   <header>
-    <h1>Analyzing Global Aerosol Trends</h1>
-    <p>A.I.R. Team</p>
+    <h1>Air Emergencies: Case studies in Aerosol Levels</h1>
   </header>
 
   <main>
 
     <section class="intro">
       <h2>About our project</h2>
-      <p>
-        Aerosols are particles in the atmosphere that come from
-        sources like dust, wildfires, and pollution. We want to
-        explore how aerosol concentrations have changed around
-        the world over time.
-      </p>
+    <p>
+    Aerosols are tiny particles suspended in the atmosphere, including
+    wildfire smoke, desert dust, sea salt, and pollution. They influence
+    the air people breathe, weather patterns, and the amount of sunlight
+    reaching Earth's surface.
+
+    Using NASA Worldview's MODIS Aerosol Optical Depth (AOD) data, our
+    project investigates how aerosol levels vary across the globe and
+    change over time.
+
+    We focus on three case studies: the 2023 Canadian wildfires and
+    Australia's 2019–20 Black Summer bushfire season to examine the
+    relationship between major wildfire events and aerosol levels, and
+    several regions with persistent air pollution, including northern
+    India and eastern China, to investigate long-term patterns in
+    aerosol concentrations.
+
+    Together, these cases highlight how different sources and events
+    contribute to aerosol patterns and how their impacts vary across
+    locations and timescales.
+    </p>
     </section>
 
     <section class="visualization">
 
-      <h2>Global Aerosol Map</h2>
+      <h2>Global Aerosols and Observed Wildfire Smoke</h2>
 
-      <div class="buttons">
-        <button data-source="all">All aerosols</button>
-        <button data-source="dust">Dust</button>
-        <button data-source="wildfire">Wildfire smoke</button>
-        <button data-source="pollution">Pollution</button>
-      </div>
+        <div class="buttons">
+        <button data-layer="aod" class="active">AOD</button>
+        <button data-layer="smoke">HMS smoke</button>
+        <button data-layer="combined">Combined</button>
+        </div>
+
+        <p class="map-description">
+        AOD shows total atmospheric aerosol loading. HMS outlines show
+        locations where NOAA satellite analysts observed smoke.
+        HMS coverage is geographically limited, so missing observations
+        do not necessarily mean smoke was absent.
+        </p>
 
       <div id="map"></div>
 
-      <div class="legend">
+        <div class="legend" id="map-legend">
         <span>Low AOD</span>
         <div class="legend-color"></div>
         <span>High AOD</span>
-      </div>
+        </div>
 
       <div class="slider">
         <label for="year">
@@ -55,7 +74,7 @@
           type="range"
           min="2003"
           max="2024"
-          value="2020"
+          value="2003"
           id="year"
         >
       </div>
