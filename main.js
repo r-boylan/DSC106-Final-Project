@@ -403,6 +403,7 @@ function updateLegend() {
 //          year?, xDomain?, marks?: [{x, label}], empty?, initial? }
 // initial: true paints only the in-section ".trend-mirror" copies and leaves #chart alone.
 let trendSpec = null;
+let globalAodValues = [];
 
 function countrySpec(country) {
   const data = regionData
@@ -525,6 +526,32 @@ function paintTrend(box, spec) {
     .attr("text-anchor", "middle").text(spec.yLabel);
 }
 
+// ---------- Global AOD Trends ----------
+
+function updateGlobalChart() {
+
+  const current = globalAodValues.find(
+    d => d.x === selectedYear
+  );
+
+  const spec = {
+    source: "global",
+    title: "Global Average Aerosol Optical Depth",
+    summary: current
+      ? `${selectedYear} global average AOD: ${current.y.toFixed(4)}`
+      : `No global AOD data available for ${selectedYear}.`,
+    yLabel: "Area-weighted average AOD",
+    year: selectedYear,
+    series: [{
+      name: "Global average AOD",
+      color: "#167d85",
+      values: globalAodValues
+    }]
+  };
+
+  paintTrend(d3.select("#global-chart"), spec);
+}
+
 // One shared request for the world outline (main map and both case studies use it)
 const worldPromise = d3.json("data/world.geojson");
 
@@ -537,7 +564,37 @@ Promise.all([
 .then(([world, map, regions, smoke]) => {
   dataByYear = d3.group(map, d => d.year);
 
-  regionData = regions;
+// Calculate area-weighted global AOD averages.
+// Grid cells closer to the poles represent less surface area.
+
+globalAodValues = Array.from(dataByYear, ([year, rows]) => {
+
+  const validRows = rows.filter(d =>
+    Number.isFinite(d.aod) &&
+    Number.isFinite(d.latitude)
+  );
+
+  const totalWeight = d3.sum(validRows, d =>
+    Math.cos(d.latitude * Math.PI / 180)
+  );
+
+  const weightedAOD = totalWeight > 0
+    ? d3.sum(validRows, d =>
+        d.aod * Math.cos(d.latitude * Math.PI / 180)
+      ) / totalWeight
+    : null;
+
+  return {
+    x: +year,
+    y: weightedAOD
+  };
+
+}).filter(d => Number.isFinite(d.y))
+  .sort((a, b) => a.x - b.x);
+
+updateGlobalChart();
+
+regionData = regions;
   regionLookup = d3.index(regions, d => d.country, d => d.year);
 
   smokeData = smoke;
@@ -578,12 +635,14 @@ slider.addEventListener("input", function() {
   yearValue.textContent = selectedYear;
 
   updateMap();
+  updateGlobalChart();
 
   // only refresh the chart if it is currently showing a country
   if (selectedCountry && trendSpec?.source === "country") {
     drawChart(selectedCountry);
   }
 });
+
 
 d3.selectAll(".buttons button")
   .on("click", function() {

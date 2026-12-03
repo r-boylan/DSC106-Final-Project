@@ -16,6 +16,7 @@ body {
     color: white;
     text-align: center;
     border-bottom: 1px solid #ccc;
+    padding-top: 0.05px;
     padding-bottom: 15px;
   }
   
@@ -635,4 +636,36 @@ body {
     grid-row: 2 / span 3;
     align-self: start;
     margin-top: 0;
+}
+
+.global-trends {
+  margin-top: 45px;
+  padding-top: 30px;
+  border-top: 2px solid #e4edf2;
+}
+
+#global-chart {
+  width: 100%;
+  min-height: 350px;
+  background-color: #f5f8fa;
+  border: 1px solid #cbd9e1;
+  border-radius: 10px;
+  padding: 20px;
+  display: block;
+  color: #8293a1;
+}
+
+#global-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+#global-chart h3 {
+  color: #167d85;
+  margin-bottom: 8px;
+}
+
+#global-chart p {
+  font-size: 15px;
 }
