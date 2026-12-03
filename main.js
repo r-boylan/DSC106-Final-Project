@@ -532,7 +532,7 @@ Promise.all([
   worldPromise,
   d3.csv("data/aod_map.csv", d3.autoType),
   d3.csv("data/aod_regions.csv", d3.autoType),
-  d3.csv("data/processed/hms_smoke_grid_2deg_annual.csv", d3.autoType)
+  d3.csv("data/hms_smoke_grid_2deg_annual.csv", d3.autoType)
 ])
 .then(([world, map, regions, smoke]) => {
   dataByYear = d3.group(map, d => d.year);
