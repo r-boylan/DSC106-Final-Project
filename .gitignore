@@ -1,4 +1,8 @@
 data/raw/
+data/noaa
+code/.ipynb_checkpoints
+code/join_smoke_aod.ipynb
+code/process_hms_smoke.ipynb
 data/aod_annual.csv
 .DS_Store
 __pycache__/

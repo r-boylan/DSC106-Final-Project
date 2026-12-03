@@ -11,8 +11,7 @@
 <body>
 
   <header>
-    <h1>Analyzing Global Aerosol Trends</h1>
-    <p>A.I.R. Team</p>
+    <h1>Where There's Smoke, There's Fire: Investigating Smoke Production's link with Rising Aerosol Levels</h1>
   </header>
 
   <main>
@@ -29,22 +28,28 @@
 
     <section class="visualization">
 
-      <h2>Global Aerosol Map</h2>
+      <h2>Global Aerosols and Observed Wildfire Smoke</h2>
 
-      <div class="buttons">
-        <button data-source="all">All aerosols</button>
-        <button data-source="dust">Dust</button>
-        <button data-source="wildfire">Wildfire smoke</button>
-        <button data-source="pollution">Pollution</button>
-      </div>
+        <div class="buttons">
+        <button data-layer="aod" class="active">AOD</button>
+        <button data-layer="smoke">HMS smoke</button>
+        <button data-layer="combined">Combined</button>
+        </div>
+
+        <p class="map-description">
+        AOD shows total atmospheric aerosol loading. HMS outlines show
+        locations where NOAA satellite analysts observed smoke.
+        HMS coverage is geographically limited, so missing observations
+        do not necessarily mean smoke was absent.
+        </p>
 
       <div id="map"></div>
 
-      <div class="legend">
+        <div class="legend" id="map-legend">
         <span>Low AOD</span>
         <div class="legend-color"></div>
         <span>High AOD</span>
-      </div>
+        </div>
 
       <div class="slider">
         <label for="year">
@@ -55,7 +60,7 @@
           type="range"
           min="2003"
           max="2024"
-          value="2020"
+          value="2003"
           id="year"
         >
       </div>
