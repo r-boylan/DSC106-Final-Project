@@ -4,7 +4,6 @@
   <meta charset="UTF-8">
   <title>Global Aerosol Trends</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="black-summer.css">
   <script src="https://d3js.org/d3.v7.min.js"></script>
 </head>
 
@@ -106,7 +105,7 @@
       <h2>Regional Trends</h2>
 
       <p>
-        Click a region on the map to explore its aerosol trends.
+        Click a region on the map to explore its aerosol trends. The case-study visualizations below send their trends here too.
       </p>
 
       <div id="chart">
@@ -115,11 +114,40 @@
 
     </section>
 
-    <section class = "canadian_wildfires"> 
+    <section class="canadian_wildfires">
         <h2>Canadian Wildfires</h2>
-        <p>In 2023, Canada experienced an exceptionally severe wildfire season, with widespread fires producing large quantities of smoke that traveled far beyond the areas directly affected by the fires. Smoke plumes crossed national borders and reached distant regions, demonstrating how atmospheric aerosols can have impacts well beyond their original sources.
+        <p>In 2023, Canada experienced an exceptionally severe wildfire season, with widespread fires producing large quantities of smoke that traveled far beyond the areas directly affected by the fires. Smoke plumes crossed national borders and reached distant regions, demonstrating how atmospheric aerosols can have impacts well beyond their original sources.</p>
+        <p>Drag the slider or press play to step through 2005–2024. Blue cells count the days NOAA analysts observed smoke over each 2° cell (HMS); switch to AOD to see the satellite aerosol reading for the same cells. Click a cell to compare it with Canada's average in the trend chart.</p>
 
-Using satellite observations, we examine how this event influenced aerosol optical depth across Canada and neighboring regions. By following these patterns over time, we can explore the geographic reach of wildfire smoke and the extent to which a major fire season can alter regional aerosol levels.</p>
+        <div id="cs-explorer">
+          <div class="bs-controls">
+            <button type="button" id="cs-play">▶ Play</button>
+            <div class="bs-month">
+              <label for="cs-year"><span id="cs-year-label">2023</span></label>
+              <input type="range" id="cs-year" min="2005" max="2024" step="1" value="2023">
+            </div>
+            <div class="cs-toggle">
+              <span>Color by:</span>
+              <button type="button" class="active" data-metric="smoke">Smoke days</button>
+              <button type="button" data-metric="aod">AOD</button>
+            </div>
+          </div>
+
+          <div class="bs-layout">
+            <div>
+              <svg id="cs-map" role="img" aria-label="Map of North America showing wildfire smoke days or aerosol optical depth for the selected year"></svg>
+              <div class="bs-legend">
+                <span id="cs-legend-min"></span><div id="cs-legend-bar"></div><span id="cs-legend-max"></span>
+              </div>
+            </div>
+            <div class="bs-side">
+              <div id="cs-stats"></div>
+              <div class="trend-mirror"></div>
+              <p class="bs-data-note">Canada averages cover every 2° cell whose center lies inside Canada. HMS lists only cells where smoke was observed, so a missing cell is counted as zero smoke days. HMS begins in 2005. The smoke color scale caps at the 95th percentile of all cells.</p>
+            </div>
+          </div>
+          <p class="bs-takeaway" id="cs-takeaway"></p>
+        </div>
     </section>
 
     <section class="australian_black_summer">
@@ -232,7 +260,6 @@ Together, these findings demonstrate the value of satellite data in understandin
   </main>
 
   <script src="main.js"></script>
-  <script type="module" src="black-summer.js"></script>
 
 </body>
 </html>
