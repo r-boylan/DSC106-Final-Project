@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <title>Global Aerosol Trends</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="black-summer.css">
   <script src="https://d3js.org/d3.v7.min.js"></script>
 </head>
 
@@ -121,11 +122,40 @@
 Using satellite observations, we examine how this event influenced aerosol optical depth across Canada and neighboring regions. By following these patterns over time, we can explore the geographic reach of wildfire smoke and the extent to which a major fire season can alter regional aerosol levels.</p>
     </section>
 
-    <section class = "australian_black_summer">
-        <h2>Australian Black Summer</h2> 
-        <p>Australia's 2019–2020 Black Summer bushfire season was one of the country's most significant wildfire events in recent history. Extensive fires generated enormous smoke plumes, with some particles traveling across the Southern Ocean and reaching other parts of the world.
+    <section class="australian_black_summer">
+        <h2>Australian Black Summer</h2>
+        <p>Australia's 2019–2020 Black Summer bushfire season was one of the country's most significant wildfire events in recent history. Extensive fires generated enormous smoke plumes, with some particles traveling across the Southern Ocean and reaching other parts of the world.</p>
+        <p>The global map above shows the aerosols. Here we look at the fires behind them, using MODIS active-fire detections from July 2019 to June 2020, grouped into 2° grid cells. Press play or drag the slider to follow the season month by month, and click a bar to jump to that month.</p>
 
-This case study explores the atmospheric effects of the Black Summer fires through satellite-derived AOD measurements. By examining the timing, intensity, and geographic distribution of aerosol loading, we investigate how an extended wildfire season can produce aerosol patterns that persist across large distances.</p>
+        <div id="bs-explorer">
+          <div class="bs-controls">
+            <button type="button" id="bs-play">▶ Play</button>
+            <div class="bs-month">
+              <label for="bs-month"><span id="bs-month-label">Jul 2019</span></label>
+              <input type="range" id="bs-month" min="0" max="11" step="1" value="0">
+            </div>
+            <div class="bs-toggle">
+              <span>Color by:</span>
+              <button type="button" class="active" data-mode="detections">Detections</button>
+              <button type="button" data-mode="frp">Median FRP</button>
+            </div>
+          </div>
+
+          <div class="bs-layout">
+            <div>
+              <svg id="bs-map" role="img" aria-label="Map of fire detections across Australia for the selected month"></svg>
+              <div class="bs-legend">
+                <span id="bs-legend-min"></span><div id="bs-legend-bar"></div><span id="bs-legend-max"></span>
+              </div>
+            </div>
+            <div class="bs-side">
+              <div id="bs-stats"></div>
+              <svg id="bs-chart" role="img" aria-label="Bar chart of fire detections per month, July 2019 to June 2020"></svg>
+              <p class="bs-data-note">Color is capped at the 95th percentile across all months so months are comparable. FRP is fire radiative power, the energy a fire gives off, in megawatts.</p>
+            </div>
+          </div>
+          <p class="bs-takeaway" id="bs-takeaway"></p>
+        </div>
     </section>
 
     <section class = "india_china">
@@ -202,6 +232,7 @@ Together, these findings demonstrate the value of satellite data in understandin
   </main>
 
   <script src="main.js"></script>
+  <script type="module" src="black-summer.js"></script>
 
 </body>
 </html>
