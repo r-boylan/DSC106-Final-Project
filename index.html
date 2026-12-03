@@ -193,6 +193,91 @@
 Rather than focusing on a single event, this case study examines longer-term patterns in these regions. By comparing AOD measurements across multiple years, we investigate whether aerosol levels exhibit recurring seasonal fluctuations, persistent concentrations, or broader changes over time.</p>
     </section>
 
+    <section class="sahara-dust">
+
+        <h2>Sahara Dust and Dense Aerosol Patterns</h2>
+    
+        <p>
+            The Sahara Desert is one of the world's major sources of mineral dust.
+            Wind can transport these particles across North Africa and beyond.
+            This visualization explores how aerosol optical depth (AOD) across
+            the Sahara region changes between 2003 and 2024.
+        </p>
+    
+        <p>
+            Use the play button or year slider to explore the map over time.
+            The comparison chart shows how average AOD in the Sahara-region
+            countries compares with India and China.
+        </p>
+    
+        <div id="sahara-explorer">
+    
+            <div class="sahara-controls">
+
+                <h3>Sahara Region: Aerosol Distribution</h3>
+                <button type="button" id="sahara-play">
+                    ▶ Play
+                </button>
+    
+                <div class="sahara-year-control">
+    
+                    <label for="sahara-year">
+                        Year: <span id="sahara-year-label">2003</span>
+                    </label>
+    
+                    <input
+                        type="range"
+                        id="sahara-year"
+                        min="2003"
+                        max="2024"
+                        step="1"
+                        value="2003"
+                    >
+    
+                </div>
+    
+            </div>
+    
+            
+    
+            <svg
+                id="sahara-map"
+                role="img"
+                aria-label="Map showing aerosol optical depth across the Sahara region"
+            ></svg>
+    
+            <div class="sahara-legend">
+    
+                <span>Lower AOD</span>
+                <div class="sahara-legend-color"></div>
+                <span>Higher AOD</span>
+    
+            </div>
+    
+            <p class="sahara-map-note">
+                Colors represent aerosol optical depth. Higher values indicate
+                greater aerosol loading, but do not identify dust as the
+                exclusive aerosol source.
+            </p>
+    
+            <div class="sahara-chart-section">
+    
+                <h3>Comparing Aerosol Levels Over Time</h3>
+    
+                <p>
+                    Compare the annual average AOD across the Sahara-region
+                    countries, India, and China. Select a year on the chart
+                    to update the map above.
+                </p>
+    
+                <div id="sahara-chart"></div>
+    
+            </div>
+    
+        </div>
+    
+    </section>
+
     <section class = "conclusion">
         <h2>Conclusion</h2> 
         <p>Aerosols originate from a variety of natural and human-driven processes, and their effects are not confined to the locations where they are produced. Through global satellite observations and regional case studies, we have explored how aerosol loading varies across geographic regions, responds to major events, and changes over longer periods.

@@ -936,3 +936,555 @@ drawLegend();
 render();
 
 })().catch(err => console.error("Black Summer explorer failed to load:", err));
+
+
+// =====================================================================
+// Case study: Sahara Dust and Dense Aerosol Patterns
+// =====================================================================
+
+(async () => {
+    const [world, mapData, regionData] = await Promise.all([
+        worldPromise,
+        d3.csv("data/aod_map.csv", d3.autoType),
+        d3.csv("data/aod_regions.csv", d3.autoType)
+    ]);
+    // ----- Map dimensions and projection -----
+    const W = 900;
+    const H = 480;
+
+    const bounds = {
+        west: -20,
+        east: 45,
+        south: 5,
+        north: 38
+    };
+
+    const region = {
+        type: "Polygon",
+        coordinates: [[
+            [bounds.west, bounds.south],
+            [bounds.east, bounds.south],
+            [bounds.east, bounds.north],
+            [bounds.west, bounds.north],
+            [bounds.west, bounds.south]
+        ]]
+    };
+
+    
+    const projection = d3.geoMercator()
+    .fitExtent(
+        [[20, 20], [W - 20, H - 20]],
+        region
+    );
+
+    // Zoom in while keeping the map centered.
+    const zoom = 5;
+    const translate = projection.translate();
+
+    projection
+        .scale(projection.scale() * zoom)
+        .translate([
+            W / 2 + (translate[0] - W / 2) * zoom - 150,
+            H / 2 + (translate[1] - H /2 ) * zoom 
+        ]);
+
+    const path = d3.geoPath(projection);
+
+
+    // ----- Map SVG -----
+    const map = d3.select("#sahara-map")
+        .attr("viewBox", `0 0 ${W} ${H}`);
+    map.append("defs")
+        .append("clipPath")
+        .attr("id", "sahara-clip")
+        .append("rect")
+        .attr("width", W)
+        .attr("height", H);
+    const mapLayer = map.append("g")
+        .attr("clip-path", "url(#sahara-clip)");
+
+    // Background
+    mapLayer.append("rect")
+        .attr("width", W)
+        .attr("height", H)
+        .attr("fill", "#e5edf4");
+
+    // Countries: background
+    mapLayer.append("g")
+        .selectAll("path")
+        .data(world.features)
+        .join("path")
+        .attr("d", path)
+        .attr("fill", "#f4f7fa")
+        .attr("stroke", "none");
+
+    // AOD grid cells
+
+    const cellLayer = mapLayer.append("g");
+
+    // Country outlines: draw ABOVE the aerosol data
+
+    const countryOutlineLayer = mapLayer.append("g")
+        .selectAll("path")
+        .data(world.features)
+        .join("path")
+        .attr("d", path)
+        .attr("fill", "none")
+        .attr("stroke", "#64748b")
+        .attr("stroke-width", 1)
+        .attr("vector-effect", "non-scaling-stroke")
+        .style("pointer-events", "none");
+    const colorScale = d3.scaleSequential(
+        d3.interpolateYlOrRd
+    )
+        .domain([0.05, 0.4])
+        .clamp(true);
+
+    const years = d3.range(2003, 2025);
+    const mapByYear = d3.group(
+      mapData,
+      d => d.year
+    );
+
+    // ----- Comparison regions -----
+    const regions = {
+        "Sahara region": [
+            "Algeria",
+            "Chad",
+            "Egypt",
+            "Libya",
+            "Mali",
+            "Mauritania",
+            "Morocco",
+            "Niger",
+            "Sudan",
+            "Tunisia"
+        ],
+
+        "India": [
+            "India"
+        ],
+
+        "China": [
+            "China"
+        ]
+    };
+
+    const regionColors = {
+        "Sahara region": "#d97706",
+        "India": "#2563eb",
+        "China": "#0d9488"
+    };
+
+    // Calculate annual averages from country-level AOD data.
+    // Each country contributes equally to its regional average.
+
+    const comparisonData = [];
+    for (const year of years) {
+        for (const [regionName, countries] of Object.entries(regions)) {
+
+            const values = regionData.filter(d =>
+                d.year === year &&
+                countries.includes(d.country) &&
+                d.aod != null
+            );
+
+            comparisonData.push({
+                year,
+                region: regionName,
+                aod: d3.mean(values, d => d.aod)
+            });
+
+        }
+
+    }
+
+    const comparisonByRegion = d3.group(
+        comparisonData,
+        d => d.region
+    );
+
+    // ----- Chart dimensions -----
+    const chartWidth = 760;
+    const chartHeight = 340
+    const margin = {
+        top: 35,
+        right: 35,
+        bottom: 50,
+        left: 65
+    };
+
+    const chart = d3.select("#sahara-chart")
+        .append("svg")
+        .attr("viewBox", `0 0 ${chartWidth} ${chartHeight}`)
+        .attr("width", "100%");
+    // ----- Chart hover tooltip -----
+    const chartTooltip = d3.select("body")
+    .append("div")
+    .attr("class", "map-tooltip")
+    .style("position", "fixed")
+    .style("display", "none");
+    const x = d3.scaleLinear()
+        .domain([2003, 2024])
+        .range([margin.left, chartWidth - margin.right]);
+    const maxAOD = d3.max(comparisonData, d => d.aod) || 0.5;
+    const y = d3.scaleLinear()
+        .domain([0, maxAOD * 1.1])
+        .nice()
+        .range([chartHeight - margin.bottom, margin.top]);
+    chart.append("g")
+        .attr("transform", `translate(0,${chartHeight - margin.bottom})`)
+        .call(
+            d3.axisBottom(x)
+                .ticks(11)
+                .tickFormat(d3.format("d"))
+        );
+    chart.append("g")
+        .attr("transform", `translate(${margin.left},0)`)
+        .call(d3.axisLeft(y));
+
+    // Axis labels
+    chart.append("text")
+        .attr("x", chartWidth / 2)
+        .attr("y", chartHeight - 8)
+        .attr("text-anchor", "middle")
+        .text("Year");
+
+    chart.append("text")
+        .attr("transform", "rotate(-90)")
+        .attr("x", -chartHeight / 2)
+        .attr("y", 17)
+        .attr("text-anchor", "middle")
+        .text("Average AOD");
+
+    // ----- Draw comparison lines -----
+    const line = d3.line()
+        .defined(d => d.aod != null)
+        .x(d => x(d.year))
+        .y(d => y(d.aod));
+
+    for (const [name, values] of comparisonByRegion) {
+
+        chart.append("path")
+            .datum(values)
+            .attr("class", "sahara-line")
+            .attr("fill", "none")
+            .attr("stroke", regionColors[name])
+            .attr("stroke-width", 3)
+            .attr("d", line);
+
+        chart.selectAll(`.point-${name.replaceAll(" ", "-")}`)
+            .data(values.filter(d => d.aod != null))
+            .join("circle")
+            .attr("class", `sahara-point point-${name.replaceAll(" ", "-")}`)
+            .attr("cx", d => x(d.year))
+            .attr("cy", d => y(d.aod))
+            .attr("r", 3)
+            .attr("fill", regionColors[name])
+            .style("cursor", "pointer")
+            .on("mouseenter", function(event, d) {
+
+                chartTooltip
+                    .style("display", "block")
+                    .html(`
+                        <strong>${name}</strong>
+                        <dl>
+                            <dt>Year</dt>
+                            <dd>${d.year}</dd>
+                            <dt>Average AOD</dt>
+                            <dd>${d.aod.toFixed(3)}</dd>
+                        </dl>
+                    `);
+
+                d3.select(this)
+                    .attr("r", 6);
+
+            })
+            .on("mousemove", function(event) {
+
+                chartTooltip
+                    .style("left", `${event.clientX + 12}px`)
+                    .style("top", `${event.clientY + 12}px`);
+
+            })
+            .on("mouseleave", function() {
+
+                chartTooltip.style("display", "none");
+
+                d3.select(this)
+                    .attr("r", 3);
+
+            });
+
+    }
+    // Chart legend
+    const legend = chart.append("g")
+        .attr("class", "sahara-chart-legend")
+        .attr("transform", `translate(${margin.left},15)`);
+    Object.entries(regionColors).forEach(([name, color], i) => {
+        const item = legend.append("g")
+            .attr("transform", `translate(${i * 190},0)`);
+        item.append("line")
+            .attr("x2", 20)
+            .attr("stroke", color)
+            .attr("stroke-width", 3);
+        item.append("text")
+            .attr("x", 27)
+            .attr("y", 4)
+            .text(name);
+    });
+
+    // ----- Selected year indicator -----
+    const yearLine = chart.append("line")
+        .attr("y1", margin.top + 25)
+        .attr("y2", chartHeight - margin.bottom - 25)
+        .attr("stroke", "#dc2626")
+        .attr("stroke-width", 2)
+        .attr("stroke-dasharray", "4 3");
+
+    const yearCircle = chart.append("circle")
+        .attr("r", 6)
+        .attr("fill", "#dc2626")
+        .attr("stroke", "white")
+        .attr("stroke-width", 2);
+
+    const yearLabel = chart.append("text")
+        .attr("y", margin.top + 15)
+        .attr("text-anchor", "middle")
+        .attr("font-size", 13)
+        .attr("font-weight", "bold")
+        .attr("fill", "#dc2626");
+
+          // ----- Drag selected year indicator -----
+
+    const dragYear = d3.drag()
+        .on("start", function() {
+            stop();
+        })
+        .on("drag", function(event) {
+
+            const position = d3.pointer(event, chart.node());
+            const year = Math.round(x.invert(position[0]));
+
+            setYear(Math.max(2003, Math.min(2024, year)));
+
+        });
+
+    yearLine
+        .style("cursor", "ew-resize")
+        .style("pointer-events", "stroke")
+        .call(dragYear);
+
+    yearCircle
+        .style("cursor", "ew-resize")
+        .call(dragYear);
+
+    yearLabel
+        .style("cursor", "ew-resize")
+        .call(dragYear);
+
+    // ----- Chart interaction -----
+    const chartOverlay = chart.append("rect")
+        .attr("x", margin.left)
+        .attr("y", margin.top)
+        .attr("width", chartWidth - margin.left - margin.right)
+        .attr("height", chartHeight - margin.top - margin.bottom)
+        .attr("fill", "transparent")
+        .style("cursor", "crosshair")
+        .on("click", function(event) {
+
+            const position = d3.pointer(event, this);
+            const selected = Math.round(x.invert(position[0]));
+            setYear(Math.max(2003, Math.min(2024, selected)));
+
+        });
+
+        chartOverlay.lower();
+
+    // ----- Controls -----
+
+    let selectedYear = 2003;
+    let timer = null;
+
+    const slider = d3.select("#sahara-year");
+    const playButton = d3.select("#sahara-play");
+
+
+    const mapTooltip = d3.select("body")
+    .append("div")
+    .attr("class", "map-tooltip")
+    .style("position", "fixed")
+    .style("display", "none")
+    .style("pointer-events", "none");
+
+    
+    // Draw the map for the selected year
+
+    
+    function drawMap() {
+
+      const rows = mapByYear.get(selectedYear) || [];
+
+      const cells = rows.map(d => {
+
+          const corners = [
+              [d.longitude - 1, d.latitude - 1],
+              [d.longitude + 1, d.latitude - 1],
+              [d.longitude + 1, d.latitude + 1],
+              [d.longitude - 1, d.latitude + 1]
+          ].map(point => projection(point));
+
+          return {
+              corners,
+              aod: d.aod
+          };
+
+      }).filter(d =>
+          d.corners.every(point =>
+              point &&
+              Number.isFinite(point[0]) &&
+              Number.isFinite(point[1])
+          ) &&
+          Number.isFinite(d.aod)
+      );
+
+      cellLayer.selectAll("path")
+          .data(cells)
+          .join("path")
+          .attr("d", d => `M${d.corners.join("L")}Z`)
+          .attr("fill", d => colorScale(d.aod))
+          .attr("stroke", "none")
+          .style("pointer-events", "all")
+          .on("mouseenter", function(event, d) {
+
+            mapTooltip
+                .style("display", "block")
+                .html(`
+                  <strong>AOD</strong>
+                  <p><strong>${d.aod.toFixed(3)}</strong></p>
+              `);
+        
+        })
+          .on("mousemove", function(event) {
+
+              mapTooltip
+                  .style("left", `${event.clientX + 12}px`)
+                  .style("top", `${event.clientY + 12}px`);
+
+          })
+          .on("mouseleave", function() {
+
+              mapTooltip.style("display", "none");
+
+          });
+    }
+
+
+    // Update the chart's selected year indicator
+
+    function updateChartYear() {
+
+        yearLine
+            .attr("x1", x(selectedYear))
+            .attr("x2", x(selectedYear));
+
+        yearLabel
+            .attr("x", x(selectedYear))
+            .text(selectedYear);
+
+        const sahara = comparisonByRegion
+            .get("Sahara region")
+            .find(d => d.year === selectedYear);
+
+        if (sahara && sahara.aod != null) {
+
+            yearCircle
+                .attr("cx", x(selectedYear))
+                .attr("cy", y(sahara.aod))
+                .attr("display", null);
+
+        } else {
+
+            yearCircle.attr("display", "none");
+
+        }
+
+    }
+
+    // Update map, slider, and chart together
+
+    function setYear(year) {
+
+        selectedYear = year;
+
+        slider.property("value", selectedYear);
+
+        d3.select("#sahara-year-label")
+            .text(selectedYear);
+
+        drawMap();
+        updateChartYear();
+
+    }
+
+    // ----- Play and pause -----
+
+    function stop() {
+
+        if (timer) {
+            timer.stop();
+            timer = null;
+        }
+
+        playButton.text("▶ Play");
+
+    }
+
+    playButton.on("click", () => {
+
+        if (timer) {
+            stop();
+            return;
+        }
+
+        if (selectedYear >= 2024) {
+            setYear(2003);
+        }
+
+        playButton.text("❚❚ Pause");
+
+        timer = d3.interval(() => {
+
+            if (selectedYear >= 2024) {
+                stop();
+                return;
+            }
+
+            setYear(selectedYear + 1);
+
+        }, 900);
+
+    });
+
+    slider.on("input", function() {
+
+        stop();
+        setYear(+this.value);
+
+    });
+
+    // ----- Initial display -----
+
+    setYear(2003);
+
+})().catch(error => {
+
+    console.error("Sahara explorer failed to load:", error);
+
+    d3.select("#sahara-map")
+        .append("text")
+        .attr("x", 20)
+        .attr("y", 30)
+        .text("Unable to load Sahara data. Check the browser console.");
+
+});

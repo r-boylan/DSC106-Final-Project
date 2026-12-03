@@ -32,7 +32,7 @@ body {
 }
   
   main {
-    max-width: 1150px;
+    max-width: 2150px;
     width: 90%;
     margin: 40px auto 70px;
   }
@@ -77,8 +77,11 @@ body {
   }
 
   .intro p {
-    font-size: 17px;
-    max-width: 900px;
+    font-size: 20px;
+    max-width: auto;
+    margin-left: auto;
+    margin-right: auto;
+    text-align: center;
   }
   
   .buttons {
@@ -425,3 +428,211 @@ body {
 .trend-mirror { color: #263445; }
 .trend-mirror h3 { margin: 0 0 0.25rem; }
 .trend-mirror p { font-size: 15px; }
+
+
+/* == Sahara Dust Explorer == */
+
+.sahara-dust {
+    overflow: hidden;
+}
+#sahara-explorer {
+    margin-top: 25px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+}
+.sahara-controls {
+    grid-column: 1 / -1;
+}
+
+#sahara-map {
+    grid-column: 1;
+    min-width: 0;
+}
+
+.sahara-chart-section {
+    grid-column: 2;
+    margin-top: 0;
+    min-width: 0;
+}
+.sahara-controls {
+    display: flex;
+    align-items: center;
+    gap: 25px;
+    flex-wrap: wrap;
+    padding: 20px;
+    background-color: #f5f8fa;
+    border-radius: 10px;
+    margin-bottom: 25px;
+}
+#sahara-play {
+    background-color: #164e70;
+    color: white;
+    border: none;
+    border-radius: 7px;
+    padding: 11px 22px;
+    font-weight: 600;
+}
+
+#sahara-play:hover {
+    background-color: #167d85;
+}
+
+.sahara-year-control {
+    flex: 1;
+    min-width: 200px;
+}
+
+.sahara-year-control label {
+    display: block;
+    font-weight: 600;
+    color: #23445b;
+    margin-bottom: 8px;
+}
+
+#sahara-year {
+    width: 100%;
+    cursor: pointer;
+    accent-color: #167d85;
+}
+
+#sahara-year-label {
+    color: #167d85;
+    font-weight: 700;
+}
+
+#sahara-map {
+    display: block;
+    width: 100%;
+    height: auto;
+    background-color: #e5edf4;
+    border: 1px solid #dce6ec;
+    border-radius: 10px;
+}
+
+.sahara-legend {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 18px;
+    font-size: 14px;
+    color: #526273;
+}
+
+.sahara-legend-color {
+    width: 180px;
+    height: 14px;
+    border-radius: 20px;
+    background: linear-gradient(
+        to right,
+        #ffffb2,
+        #fecc5c,
+        #fd8d3c,
+        #f03b20,
+        #bd0026
+    );
+}
+
+.sahara-map-note {
+    text-align: center;
+    font-size: 0.9rem;
+    color: #718096;
+    margin-top: 12px;
+}
+
+.sahara-chart-section {
+    margin-top: 40px;
+    padding: 25px;
+    background-color: #f5f8fa;
+    border-radius: 10px;
+}
+
+#sahara-chart {
+    width: 100%;
+    overflow: hidden;
+}
+
+#sahara-chart svg {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+
+#sahara-chart .sahara-line {
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+#sahara-chart .sahara-chart-legend text {
+    font-size: 12px;
+    fill: #526273;
+}
+
+#sahara-chart .domain,
+#sahara-chart .tick line {
+    stroke: #cbd5e1;
+}
+
+#sahara-chart .tick text {
+    fill: #526273;
+}
+
+@media (max-width: 768px) {
+
+    .sahara-controls {
+        align-items: stretch;
+        gap: 15px;
+    }
+
+    #sahara-play {
+        width: 100%;
+    }
+
+    .sahara-chart-section {
+        padding: 12px;
+    }
+
+    .sahara-legend-color {
+        width: 120px;
+    }
+
+}
+
+@media (max-width: 900px) {
+    #sahara-explorer {
+        grid-template-columns: 1fr;
+    }
+
+    .sahara-controls,
+    #sahara-map,
+    .sahara-chart-section {
+        grid-column: 1;
+    }
+}
+
+/* Fix Sahara map and chart positioning */
+
+#sahara-map {
+    grid-column: 1;
+    grid-row: 2;
+}
+
+.sahara-legend {
+    grid-column: 1;
+    grid-row: 3;
+    margin-top: 12px;
+}
+
+.sahara-map-note {
+    grid-column: 1;
+    grid-row: 4;
+}
+
+.sahara-chart-section {
+    grid-column: 2;
+    grid-row: 2 / span 3;
+    align-self: start;
+    margin-top: 0;
+}
