@@ -559,7 +559,7 @@ Promise.all([
   worldPromise,
   d3.csv("data/aod_map.csv", d3.autoType),
   d3.csv("data/aod_regions.csv", d3.autoType),
-  d3.csv("data/hms_smoke_grid_2deg_annual.csv", d3.autoType)
+  d3.csv("data/processed/hms_smoke_grid_2deg_annual.csv", d3.autoType)
 ])
 .then(([world, map, regions, smoke]) => {
   dataByYear = d3.group(map, d => d.year);
@@ -843,8 +843,8 @@ drawLegend(); drawCells(); drawStats(); emitTrend(true);
 // Australian Black Summer explorer.
 const [world, grid, monthly] = await Promise.all([
   worldPromise,
-  d3.csv("data/australia_fire_grid_2019_2020.csv", d3.autoType),
-  d3.csv("data/australia_fire_monthly_2019_2020.csv", d3.autoType)
+  d3.csv("data/processed/australia_fire_grid_2019_2020.csv", d3.autoType),
+  d3.csv("data/processed/australia_fire_monthly_2019_2020.csv", d3.autoType)
 ]);
 
 const W = 720, H = 680;

@@ -3,6 +3,12 @@ data/noaa
 code/.ipynb_checkpoints
 code/join_smoke_aod.ipynb
 code/process_hms_smoke.ipynb
+code/
 data/aod_annual.csv
 .DS_Store
 __pycache__/
+/code
+code/prepare_visualization.py
+code/process_aod.ipynb
+code/process_aod.py
+code/retrieve_australia_wildfire.ipynb
