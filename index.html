@@ -3,8 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <title>Global Aerosol Trends</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css">
   <link rel="stylesheet" href="style.css">
   <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
 </head>
 
 <body>
@@ -15,64 +17,230 @@
 
   <main>
 
-    <section class="intro">
-      <h2>INTRODUCTION</h2>
+    <section class="intro" id="intro">
 
-    <p>
-    A plume of wildfire smoke can travel thousands of miles. Dust from deserts 
-    can cross entire oceans. Meanwhile, persistent human activity can 
-    contribute to elevated aerosol concentrations across entire regions. 
-    Though these phenomena have different origins, they all contribute to the 
-    particles suspended in Earth's atmosphere.
-    </p>
+      <div class="intro-reader">
 
-    <p>
-    Aerosols are tiny solid particles and liquid droplets suspended in the 
-    atmosphere, including wildfire smoke, desert dust, sea salt, and pollution. 
-    They influence atmospheric conditions, weather patterns, and the amount of 
-    sunlight reaching Earth's surface. But where do these particles accumulate? 
-    How have their concentrations changed over time? And what can satellite 
-    observations reveal about the events and processes driving these patterns?
-    </p>
+        <!-- ===== Phase: global ===== -->
+        <div class="intro-step" data-phase="global" data-zoom="world" data-layer="combined" data-year="2023">
+          <h2>INTRODUCTION</h2>
+          <p>
+          A plume of wildfire smoke can travel thousands of miles. Dust from deserts
+          can cross entire oceans. Meanwhile, persistent human activity can
+          contribute to elevated aerosol concentrations across entire regions.
+          Though these phenomena have different origins, they all contribute to the
+          particles suspended in Earth's atmosphere.
+          </p>
+          <p class="intro-scroll-cue">Scroll to explore &darr;</p>
+        </div>
 
-    <p>
-      <strong>Our motivation</strong> comes from trying to understand how aerosol 
-      concentrations have changed in time and how they differ around the globe. Since 
-      aerosols are continuously transported in the atmosphere, often far from their 
-      source, in part due to episodic sources (e.g., large wildfire events) or more 
-      sustained periods of elevated concentrations associated with both natural sources 
-      and human activity. We wanted to explore how these different sources 
-      influence aerosol patterns across the world and how those patterns change over time.
+        <div class="intro-step" data-phase="global" data-zoom="world" data-layer="aod" data-year="2003">
+          <p>
+          Aerosols are tiny solid particles and liquid droplets suspended in the
+          atmosphere, including wildfire smoke, desert dust, sea salt, and pollution.
+          They influence atmospheric conditions, weather patterns, and the amount of
+          sunlight reaching Earth's surface. But where do these particles accumulate?
+          How have their concentrations changed over time? And what can satellite
+          observations reveal about the events and processes driving these patterns?
+          </p>
+        </div>
 
-    </p>
+        <div class="intro-step" data-phase="global" data-zoom="world" data-layer="aod" data-year="2024">
+          <p>
+          Using NASA Worldview's MODIS Aerosol Optical Depth (AOD) data, our
+          project investigates how aerosol levels vary across the globe and
+          change over time.
+          </p>
+          <p class="intro-note">
+          AOD measures how much sunlight aerosols block in a column of air. Each
+          square is a 2&deg; grid cell, from yellow (clear air) to red (heavy aerosol
+          loading). Drag the globe to spin it, or click a year on the chart below the map.
+          </p>
+        </div>
 
-    <p>
-    Using NASA Worldview's MODIS Aerosol Optical Depth (AOD) data, our
-    project investigates how aerosol levels vary across the globe and
-    change over time.
-    </p>
+        <div class="intro-step" data-phase="global" data-zoom="world" data-layer="combined" data-year="2023">
+          <p>
+          We focus on three case studies: the 2023 Canadian wildfires and
+          Australia's 2019&ndash;20 Black Summer bushfire season to examine the
+          relationship between major wildfire events and aerosol levels, and
+          several regions with persistent air pollution, including northern
+          India and eastern China, to investigate long-term patterns in
+          aerosol concentrations. We end with the Sahara, Earth's largest source of dust.
+          </p>
+        </div>
 
-    <p>
-    We focus on three case studies: the 2023 Canadian wildfires and
-    Australia's 2019–20 Black Summer bushfire season to examine the
-    relationship between major wildfire events and aerosol levels, and
-    several regions with persistent air pollution, including northern
-    India and eastern China, to investigate long-term patterns in
-    aerosol concentrations.
-    </p>
+        <!-- ===== Phase: Canada ===== -->
+        <div class="intro-step" data-phase="canada" data-scale="annual" data-lng="-98" data-lat="56" data-zoom="1.9" data-metric="smoke" data-year="2022">
+          <h3>Case study 1: Canada, 2023</h3>
+          <p>
+          Every day, analysts at NOAA's Hazard Mapping System (HMS) outline the
+          smoke plumes they can see on satellite images. Blue cells count how many
+          days each 2&deg; cell sat under smoke that year. This is 2022, already
+          one of Canada's smokier years.
+          </p>
+          <p class="intro-note">HMS only covers North America and nearby waters, and its records begin in 2005.</p>
+        </div>
 
-    <p>
-    Together, these cases highlight how different sources and events
-    contribute to aerosol patterns and how their impacts vary across
-    locations and timescales.
-    </p>
-    
+        <div class="intro-step" data-phase="canada" data-scale="annual" data-lng="-98" data-lat="56" data-zoom="1.9" data-metric="smoke" data-year="2023"
+             data-label="2023 Canadian wildfires" data-label-lng="-112" data-label-lat="58">
+          <p>
+          Then came 2023, an exceptionally severe wildfire season. Cells darken right
+          across Canada: the average Canadian cell sat under smoke on about 125 days,
+          nearly twice as many as in 2022. Press play to watch the build-up from 2005.
+          </p>
+        </div>
+
+        <div class="intro-step" data-phase="canada" data-scale="annual" data-lng="-98" data-lat="56" data-zoom="1.9" data-metric="aod" data-year="2023">
+          <p>
+          Smoke days count how often smoke was seen, not how thick it was. Switching
+          to AOD shows the satellites also measured far more aerosol in 2023: Canada's
+          average AOD was more than 80% above its 2003&ndash;2022 average, the highest in the record.
+          </p>
+        </div>
+
+        <div class="intro-step" data-phase="canada" data-scale="monthly" data-lng="-98" data-lat="56" data-zoom="1.9" data-metric="smoke" data-month="2023-07">
+          <p>
+          Annual totals hide the timing. Switching to the monthly view shows the 2023
+          smoke arriving in May and peaking in July, when the average Canadian cell
+          was under smoke on 28 of 31 days, more than twice the usual July. Satellite
+          AOD that month was about 2.2&times; a normal July. Use the Annual / Monthly
+          buttons above the globe to compare any year.
+          </p>
+        </div>
+
+        <div class="intro-step" data-phase="canada" data-scale="annual" data-lng="-90" data-lat="45" data-zoom="1.5" data-metric="smoke" data-year="2023">
+          <p>
+          The smoke didn't stay in Canada. In 2023 the typical cell over the
+          contiguous United States sat under smoke on about 164 days, the most in the
+          HMS record, and the plumes reached far out over the Atlantic.
+          </p>
+        </div>
+
+        <!-- ===== Phase: Australia ===== -->
+        <div class="intro-step" data-phase="australia" data-scale="monthly" data-lng="136" data-lat="-27" data-zoom="2.4" data-metric="detections" data-month="2019-07">
+          <h3>Case study 2: Australia's Black Summer</h3>
+          <p>
+          Australia's fires need a finer clock. An annual AOD map barely registers
+          the Black Summer, because a few intense months get averaged over a whole
+          year. So here the globe switches to MODIS active-fire detections, month by
+          month. In July 2019, more than 80% of detections are the usual dry-season
+          burns across the tropical north.
+          </p>
+        </div>
+
+        <div class="intro-step" data-phase="australia" data-scale="monthly" data-lng="145" data-lat="-31" data-zoom="2.9" data-metric="detections" data-month="2019-12"
+             data-label="Dec 2019" data-label-lng="150" data-label-lat="-33">
+          <p>
+          By December 2019 the fires had moved to the south-east. That month holds
+          about a quarter of the July&ndash;June season's 174,000 detections, and more
+          than half of December's fires burned in New South Wales and Victoria.
+          </p>
+        </div>
+
+        <div class="intro-step" data-phase="australia" data-scale="monthly" data-lng="136" data-lat="-27" data-zoom="2.4" data-metric="detections" data-month="2011-09"
+             data-label="Sep 2011: north and interior" data-label-lng="132" data-label-lat="-22">
+          <p>
+          Surprisingly, December 2019 isn't Australia's biggest month by raw count.
+          The chart below shows larger spikes, like September 2011 and October 2023,
+          when more than 80% of detections were grass and savanna fires across the
+          tropical north and the arid interior, and only 2% were in the south-east.
+          What set the Black Summer apart was where it burned: the forests of the
+          south-east, close to the cities.
+          </p>
+        </div>
+
+        <div class="intro-step" data-phase="australia" data-scale="monthly" data-lng="145" data-lat="-31" data-zoom="2.9" data-metric="aod" data-month="2020-01"
+             data-label="Jan 2020 smoke" data-label-lng="149" data-label-lat="-35">
+          <p>
+          And the smoke shows up from space once you look month by month. In January
+          2020, AOD over south-eastern Australia averaged about 0.33, roughly three and
+          a half times a typical January, and higher than any other January on record.
+          On the annual map, the same region barely changes.
+          </p>
+        </div>
+
+        <div class="intro-step" data-phase="australia" data-scale="monthly" data-lng="145" data-lat="-31" data-zoom="2.9" data-metric="frp" data-month="2020-02">
+          <p>
+          Then rain arrived. By February 2020, monthly detections had fallen to under a
+          tenth of December's. Median fire radiative power (FRP) shows how intense the
+          remaining fires were. Switch to Annual to compare whole years.
+          </p>
+        </div>
+
+        <!-- ===== Phase: pollution ===== -->
+        <div class="intro-step" data-phase="pollution" data-lng="97" data-lat="30" data-zoom="2.1" data-year="2011"
+             data-label="Eastern China" data-label-lng="116" data-label-lat="34">
+          <h3>Case study 3: persistent pollution</h3>
+          <p>
+          Some regions are hazy every year, not just during fire seasons. In 2011,
+          eastern China and northern India's Indo-Gangetic Plain were among the
+          deepest red patches on Earth.
+          </p>
+        </div>
+
+        <div class="intro-step" data-phase="pollution" data-lng="97" data-lat="30" data-zoom="2.1" data-year="2024"
+             data-label="Northern India" data-label-lng="80" data-label-lat="27">
+          <p>
+          By 2024 the two had moved in opposite directions. China's average AOD fell
+          by about a third from its 2011 peak, while India's rose by nearly 60% since
+          2003. Press play to watch them cross.
+          </p>
+        </div>
+
+        <!-- ===== Phase: Sahara ===== -->
+        <div class="intro-step" data-phase="sahara" data-lng="5" data-lat="20" data-zoom="2.0" data-year="2015"
+             data-label="Sahara" data-label-lng="5" data-label-lat="24">
+          <h3>Case study 4: Saharan dust</h3>
+          <p>
+          Desert dust is the other big natural source. Over the bright desert itself
+          MODIS often can't retrieve AOD (the white cells), but the Sahel to the south
+          and the Atlantic to the west glow orange and red as winds carry Saharan dust
+          off the continent.
+          </p>
+        </div>
+
+        <div class="intro-step" data-phase="sahara" data-lng="5" data-lat="20" data-zoom="2.0" data-year="2024">
+          <p>
+          Unlike India and China, the Sahara-region countries barely trend: their
+          average AOD stays between about 0.20 and 0.28 every year from 2003 to 2024.
+          Dust is a steady background, not a story of change.
+          </p>
+        </div>
+
+        <!-- ===== Back to global ===== -->
+        <div class="intro-step" data-phase="global" data-zoom="world" data-layer="combined" data-year="2023">
+          <p>
+          Together, these cases highlight how different sources and events
+          contribute to aerosol patterns and how their impacts vary across
+          locations and timescales.
+          </p>
+          <p class="intro-note">The globe is yours now: drag to spin it, use + and &minus; to zoom, and switch layers or years.</p>
+        </div>
+
+      </div>
+
+      <div class="intro-map-panel">
+        <div class="intro-map-head">
+          <h3 id="intro-phase-title">Global Aerosols and Observed Wildfire Smoke</h3>
+          <div class="intro-controls" id="intro-controls"></div>
+        </div>
+        <div id="intro-map" role="img" aria-label="Interactive globe showing aerosol optical depth, wildfire smoke and fire detections for each case study"></div>
+        <div class="intro-legend" id="intro-legend"></div>
+        <div id="intro-chart"></div>
+      </div>
+
     </section>
 
 
     <section class="overview">
 
-      <h2>Global Aerosols and Observed Wildfire Smoke</h2>
+      <h2>Explore Any Country</h2>
+
+        <p>
+        The globe above follows our case studies. Here you can look up any country:
+        hover for its AOD, rank and change since 2003, and click it to see its trend
+        below. Drag to pan and use the buttons to zoom.
+        </p>
 
         <div class="buttons">
         <button data-layer="aod" class="active">AOD</button>
@@ -124,247 +292,13 @@
       <h2>Regional Trends</h2>
 
       <p>
-        Global patterns can show where aerosols are concentrated, 
-        but regional differences become clearer when we look at 
-        specific locations. <strong> Select a region on the map 
-        above to explore how its aerosol levels change over time. 
-        </strong> You can also compare these trends with the Canadian, 
-        Australian, and Sahara case studies below to see how 
-        different aerosol sources and events shape regional patterns.
+        Click a country on the map above to see how its average aerosol optical depth changed from 2003 to 2024.
       </p>
 
       <div id="chart">
         <p>Chart visualization goes here</p>
       </div>
 
-      <div class="global-trends">
-
-        <h2>Global AOD Trends</h2>
-    
-        <p>
-          Explore how average aerosol optical depth across the globe
-          has changed from 2003 to 2024. This provides a global
-          perspective alongside the regional trends above.
-        </p>
-    
-        <div id="global-chart">
-          <p>Global AOD chart visualization goes here</p>
-        </div>
-    
-      </div>
-
-    </section>
-
-    <section class="canadian_wildfires">
-        <h2>Canadian Wildfires</h2>
-        <p>In 2023, Canada experienced an exceptionally severe wildfire season, with widespread fires producing large quantities of smoke that traveled far beyond the areas directly affected by the fires. Smoke plumes crossed national borders and reached distant regions, demonstrating how atmospheric aerosols can have impacts well beyond their original sources.</p>
-        <p><strong>Drag the slider or press play to step through 2005–2024.</strong> Blue cells count the days NOAA analysts observed smoke over each 2° cell (HMS); <strong>switch to AOD to see the satellite aerosol reading for the same cells. <br>Click a cell to compare it with Canada's average in the trend chart.</strong></p>
-
-        <div id="cs-explorer">
-          <div class="bs-controls">
-            <button type="button" id="cs-play">▶ Play</button>
-            <div class="bs-month">
-              <label for="cs-year"><span id="cs-year-label">2023</span></label>
-              <input type="range" id="cs-year" min="2005" max="2024" step="1" value="2023">
-            </div>
-            <div class="cs-toggle">
-              <span>Color by:</span>
-              <button type="button" class="active" data-metric="smoke">Smoke days</button>
-              <button type="button" data-metric="aod">AOD</button>
-            </div>
-          </div>
-
-          <div class="bs-layout">
-            <div>
-              <svg id="cs-map" role="img" aria-label="Map of North America showing wildfire smoke days or aerosol optical depth for the selected year"></svg>
-              <div class="bs-legend">
-                <span id="cs-legend-min"></span><div id="cs-legend-bar"></div><span id="cs-legend-max"></span>
-              </div>
-            </div>
-            <div class="bs-side">
-              <div id="cs-stats"></div>
-              <div class="trend-mirror"></div>
-              <p class="bs-data-note">Canada averages cover every 2° cell whose center lies inside Canada. HMS lists only cells where smoke was observed, so a missing cell is counted as zero smoke days. HMS begins in 2005. The smoke color scale caps at the 95th percentile of all cells.</p>
-            </div>
-          </div>
-          <p class="bs-takeaway" id="cs-takeaway"></p>
-        </div>
-    </section>
-
-    <section class="australian_black_summer">
-        <h2>Australian Black Summer</h2>
-        <p>Australia's 2019–2020 Black Summer bushfire season was one of the country's most significant wildfire events in recent history. Extensive fires generated enormous smoke plumes, with some particles traveling across the Southern Ocean and reaching other parts of the world.</p>
-        <p>The global map above shows the aerosols. Here we look at the fires behind them, using MODIS active-fire detections from July 2019 to June 2020, grouped into 2° grid cells. <br> <strong> Press play or drag the slider to follow the season month by month, and click a bar to jump to that month. </strong></p>
-
-        <div id="bs-explorer">
-          <div class="bs-controls">
-            <button type="button" id="bs-play">▶ Play</button>
-            <div class="bs-month">
-              <label for="bs-month"><span id="bs-month-label">Jul 2019</span></label>
-              <input type="range" id="bs-month" min="0" max="11" step="1" value="0">
-            </div>
-            <div class="bs-toggle">
-              <span>Color by:</span>
-              <button type="button" class="active" data-mode="detections">Detections</button>
-              <button type="button" data-mode="frp">Median FRP</button>
-            </div>
-          </div>
-
-          <div class="bs-layout">
-            <div>
-              <svg id="bs-map" role="img" aria-label="Map of fire detections across Australia for the selected month"></svg>
-              <div class="bs-legend">
-                <span id="bs-legend-min"></span><div id="bs-legend-bar"></div><span id="bs-legend-max"></span>
-              </div>
-            </div>
-            <div class="bs-side">
-              <div id="bs-stats"></div>
-              <svg id="bs-chart" role="img" aria-label="Bar chart of fire detections per month, July 2019 to June 2020"></svg>
-              <p class="bs-data-note">Color is capped at the 95th percentile across all months so months are comparable. FRP is fire radiative power, the energy a fire gives off, in megawatts.</p>
-            </div>
-          </div>
-          <p class="bs-takeaway" id="bs-takeaway"></p>
-        </div>
-    </section>
-
-    <section class="sahara-dust">
-
-        <h2>Sahara Dust and Dense Aerosol Patterns</h2>
-    
-        <p>
-            The Sahara Desert is one of the world's major sources of mineral dust.
-            Wind can transport these particles across North Africa and beyond.
-            This visualization explores how aerosol optical depth (AOD) across
-            the Sahara region changes between 2003 and 2024. The comparison chart
-            shows how average AOD in the Sahara-region countries compares with India 
-            and China during the same year.
-        </p>
-    
-        <p>
-            <strong> Use the play button or year slider to explore 
-              the map over time. </strong>
-        </p>
-    
-        <div id="sahara-explorer">
-    
-            <div class="sahara-controls">
-
-                <h3>Sahara Region: Aerosol Distribution</h3>
-                <button type="button" id="sahara-play">
-                    ▶ Play
-                </button>
-    
-                <div class="sahara-year-control">
-    
-                    <label for="sahara-year">
-                        Year: <span id="sahara-year-label">2003</span>
-                    </label>
-    
-                    <input
-                        type="range"
-                        id="sahara-year"
-                        min="2003"
-                        max="2024"
-                        step="1"
-                        value="2003"
-                    >
-    
-                </div>
-    
-            </div>
-    
-            
-    
-            <svg
-                id="sahara-map"
-                role="img"
-                aria-label="Map showing aerosol optical depth across the Sahara region"
-            ></svg>
-    
-            <div class="sahara-legend">
-    
-                <span>Lower AOD</span>
-                <div class="sahara-legend-color"></div>
-                <span>Higher AOD</span>
-    
-            </div>
-    
-            <p class="sahara-map-note">
-                Colors represent aerosol optical depth. Higher values indicate
-                greater aerosol loading, but do not identify dust as the
-                exclusive aerosol source.
-            </p>
-    
-            <div class="sahara-chart-section">
-    
-                <h3>Comparing Aerosol Levels Over Time</h3>
-    
-                <p>
-                    Compare the annual average AOD across the Sahara-region
-                    countries, India, and China. Select a year on the chart
-                    to update the map above.
-                </p>
-    
-                <div id="sahara-chart"></div>
-    
-            </div>
-    
-        </div>
-    
-    </section>
-
-    <section class = "conclusion">
-        <h2>Conclusion</h2> 
-        <p>Aerosols originate from a variety of natural and 
-          human-driven processes, and their effects aren't 
-          limited to the regions where they are produced. 
-          From global satellite observations, we explored 
-          how aerosol loading varies across geographic regions, 
-          changes due to major events, and changes over time.
-          The Canadian and Australian wildfire case studies demonstrated
-          how major fires can produce widespread smoke, while the 
-          Sahara example showed how natural dust sources contribute
-          to aerosol concentrations across large regions. Comparisons
-          with India and China also demonstrated the impact that these
-          countries are having when emmitting aerosols.
-          Together, these findings demonstrate the value of satellite 
-          data in understanding atmospheric processes at different 
-          geographic and temporal scales. They also highlight the 
-          impact of major events, such as wildfires, human activity,
-          and recurring natural sources contribute global aerosol patterns.</p>
-        <p>
-          The main takeaway from our project is that aerosol 
-          patterns are affected by both natural and human 
-          activities, and they can vary greatly depending on 
-          the location and time period. Major events, such as 
-          Canada's 2023 wildfires and Australia's 2019–2020 
-          Black Summer, show how wildfires can spread smoke 
-          over large areas. The Sahara example also shows how
-          natural sources, such as desert dust, contribute to 
-          aerosol concentrations across different regions. <br>
-          Our project helps explain this by combining a global
-          map with interactive regional case studies. The 
-          global map lets viewers see where aerosols are 
-          concentrated around the world, while the year 
-          sliders, regional maps, and comparison charts show 
-          how these patterns change over time and differ 
-          between locations. Looking at both the global 
-          patterns and specific regional examples helps 
-          viewers understand how different sources affect 
-          aerosol concentrations and how aerosols can travel 
-          far beyond where they originally come from.
-        </p>
-    </section>
-
-    <section id="project-video">
-      <h2>Project Presentation</h2>
-      <div class="video-container">
-        <iframe
-          src="https://www.youtube.com/embed/ijnEeytfLyA"
-          title="Global Aerosol Trends Project Presentation"
-          allowfullscreen>
-        </iframe>
-      </div>
     </section>
 
   </main>
