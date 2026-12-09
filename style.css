@@ -15,36 +15,36 @@ body {
     background: linear-gradient(135deg, #102b46, #164e70);
     color: white;
     text-align: center;
-    border-bottom: 1px solid #ccc;
-    padding-top: 0.05px;
-    padding-bottom: 15px;
+    border-bottom: 1em solid #ccc;
+    padding-top: 2em;
+    padding-bottom: 2em;
+
   }
   
   header h1 {
     font-size: 42px;
-    margin-bottom: 8px
   }
 
   header p {
     color: #b9dce8;
     font-size: 18px;
-    letter-spacing: 2px;
+    letter-spacing: 1em;
     text-transform: uppercase;
 }
   
   main {
-    max-width: 2150px;
+    max-width: 92%;
     width: 90%;
     margin: 40px auto 70px;
   }
   
   section {
     background-color: white;
-    padding: 35px;
+    padding: 1em;
     color: white;
-    margin-top: 30px;
-    border-radius: 14px;
-    box-shadow: 0 4px 18px rgba(25, 50, 75, 0.07);
+    margin-top: 1em;
+    border-radius: 1em;
+    box-shadow: 0 2em 100px rgba(25, 50, 75, 0.07);
     text-align: center;
   }
 
@@ -54,7 +54,7 @@ body {
 
   h2 {
     color: #163e5c;
-    font-size: 29px;
+    font-size: 28px;
     margin-bottom: 20px;
     padding-bottom: 12px;
     border-bottom: 2px solid #e4edf2;
@@ -77,11 +77,16 @@ body {
     border-left: 5px solid #35b8b0
   }
 
+  .intro h2{
+    font-size: 40px;
+  }
+
   .intro p {
     font-size: 20px;
     max-width: auto;
-    margin-left: auto;
-    margin-right: auto;
+    margin-top: 3em;
+    margin-left: 10em;
+    margin-right: 10em;
     text-align: center;
   }
   
