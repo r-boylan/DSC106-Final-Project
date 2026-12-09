@@ -1,5 +1,59 @@
+// =====================================================================
+// Shared helpers and data, used by both the intro globe and the overview map
+// =====================================================================
+
+// Color ranges shared by both maps: AOD runs yellow to red, annual smoke days light to dark blue
+const AOD_DOMAIN = [0.05, 0.4];
+const SMOKE_DAYS_MAX = 250; // about the 99th percentile of all cell-years
+
+// Corners of the 2-degree grid cell centered on (lon, lat), run through a projection
+function cellCorners(lon, lat, projection) {
+  return [[lon - 1, lat - 1], [lon + 1, lat - 1], [lon + 1, lat + 1], [lon - 1, lat + 1]].map(p => projection(p));
+}
+
+// World map labels the United States "USA"
+function displayNameOf(name) {
+  return name === "USA" ? "United States" : name;
+}
+
+// Data files used by both maps, requested once
+const worldPromise = d3.json("data/world.geojson");
+const aodMapPromise = d3.csv("data/aod_map.csv", d3.autoType);
+const smokeGridPromise = d3.csv("data/processed/hms_smoke_grid_2deg_annual.csv", d3.autoType);
+const aodRegionsPromise = d3.csv("data/aod_regions.csv", d3.autoType);
+
+
+// =====================================================================
+// "Explore any country": global overview map (D3 + canvas) and the Regional Trends chart
+// =====================================================================
 const slider = document.querySelector("#year");
 const yearValue = document.querySelector("#year-value");
+
+const aodColor = d3.scaleSequential(d3.interpolateYlOrRd).domain(AOD_DOMAIN).clamp(true);
+
+// Hover tooltip for countries
+const tooltip = d3.select("body").append("div").attr("class", "map-tooltip").attr("hidden", true);
+
+function showTip(event, html) {
+  tooltip.html(html).attr("hidden", null);
+  moveTip(event);
+}
+
+// Follow the cursor, flipping to the other side near the window edges
+function moveTip(event) {
+  const node = tooltip.node();
+  const pad = 14;
+  let left = event.clientX + pad;
+  let top = event.clientY + pad;
+  if (left + node.offsetWidth > window.innerWidth) left = event.clientX - node.offsetWidth - pad;
+  if (top + node.offsetHeight > window.innerHeight) top = event.clientY - node.offsetHeight - pad;
+  tooltip.style("left", `${left}px`).style("top", `${top}px`);
+}
+
+function hideTip() {
+  tooltip.attr("hidden", true);
+}
+
 
 const width = 900;
 const height = 400;
@@ -41,19 +95,14 @@ const projection = d3.geoNaturalEarth1()
 const path = d3.geoPath().projection(projection);
 const canvasPath = d3.geoPath(projection, ctx);
 
-const colorScale = d3.scaleSequential(d3.interpolateYlOrRd)
-  .domain([0.05, 0.4])
-  .clamp(true);
-
 let selectedYear = +slider.value;
 let selectedCountry = null;
 let activeLayer = "aod";
 
-let smokeData = [];
 let smokeByYear = new Map();
 
-const smokeColorScale = d3.scaleSequential(d3.interpolateBlues)
-  .domain([1, 40])
+const smokeColorScale = d3.scaleSequential(t => d3.interpolateBlues(0.1 + 0.9 * t))
+  .domain([0, SMOKE_DAYS_MAX])
   .clamp(true);
 
 let countries;
@@ -75,7 +124,7 @@ const zoom = d3.zoom()
   .on("zoom", (event) => {
     currentTransform = event.transform;
 
-    if (event.sourceEvent?.type === "mousemove") hideTooltip();
+    if (event.sourceEvent?.type === "mousemove") hideTip();
 
     // Move/scale the country outlines (SVG)
     countryLayer.attr("transform", currentTransform);
@@ -89,60 +138,21 @@ svg.call(zoom);
 // Double-click a country opens its chart instead of zooming
 svg.on("dblclick.zoom", null);
 
-// Projected grid cells are cached per year, so zooming only re-paints
+// Projected grid cells are cached per layer and year, so zooming only re-paints
 const cellCache = new Map();
 
-function getCells(year) {
-  if (cellCache.has(year)) return cellCache.get(year);
-
-  const yearData = dataByYear.get(year) || [];
-  const cells = [];
-
-  for (const d of yearData) {
-    const lon = d.longitude;
-    const lat = d.latitude;
-
-    const corners = [
-      [lon - 1, lat - 1],
-      [lon + 1, lat - 1],
-      [lon + 1, lat + 1],
-      [lon - 1, lat + 1]
-    ].map(point => projection(point));
-
-    if (corners.some(point => !point)) continue;
-
-    cells.push({ corners, color: colorScale(d.aod) });
+function projectedCells(kind, year) {
+  const key = `${kind}:${year}`;
+  if (!cellCache.has(key)) {
+    const rows = (kind === "aod" ? dataByYear : smokeByYear).get(year) || [];
+    cellCache.set(key, rows
+      .map(d => ({
+        corners: cellCorners(d.longitude, d.latitude, projection),
+        color: kind === "aod" ? aodColor(d.aod) : smokeColorScale(d.smoke_days)
+      }))
+      .filter(cell => cell.corners.every(point => point)));
   }
-
-  cellCache.set(year, cells);
-  return cells;
-}
-
-function getSmokeCells(year) {
-  const yearData = smokeByYear.get(year) || [];
-  const cells = [];
-
-  for (const d of yearData) {
-    const lon = d.longitude;
-    const lat = d.latitude;
-
-    const corners = [
-      [lon - 1, lat - 1],
-      [lon + 1, lat - 1],
-      [lon + 1, lat + 1],
-      [lon - 1, lat + 1]
-    ].map(point => projection(point));
-
-    if (corners.some(point => !point)) continue;
-
-    cells.push({
-      corners,
-      smokeDays: d.smoke_days,
-      color: smokeColorScale(d.smoke_days)
-    });
-  }
-
-  return cells;
+  return cellCache.get(key);
 }
 
 function zoomBy(factor) {
@@ -200,7 +210,7 @@ function drawHeatmap() {
 
   // AOD layer
   if (activeLayer === "aod" || activeLayer === "combined") {
-    for (const cell of getCells(selectedYear)) {
+    for (const cell of projectedCells("aod", selectedYear)) {
       const c = cell.corners;
 
       ctx.beginPath();
@@ -217,7 +227,7 @@ function drawHeatmap() {
 
   // HMS smoke layer
   if (activeLayer === "smoke" || activeLayer === "combined") {
-    for (const cell of getSmokeCells(selectedYear)) {
+    for (const cell of projectedCells("smoke", selectedYear)) {
       const c = cell.corners;
 
       ctx.beginPath();
@@ -262,29 +272,7 @@ function updateCountries() {
     .style("pointer-events", "all");
 }
 
-// ---------- Hover tooltip ----------
-const tooltip = d3.select("body")
-  .append("div")
-  .attr("class", "map-tooltip")
-  .attr("hidden", true);
-
-function displayNameOf(name) {
-  return name === "USA" ? "United States" : name;
-}
-
-function sourceOf(name) {
-  const labels = {
-    dust: "Dust",
-    wildfire: "Wildfire smoke",
-    pollution: "Pollution"
-  };
-
-  const match = Object.keys(aerosolRegions)
-    .find(source => aerosolRegions[source].includes(name));
-
-  return match ? labels[match] : null;
-}
-
+// ---------- Hover tooltip (country details) ----------
 function getRanks(year) {
   if (!yearRanks.has(year)) {
     const rows = regionData
@@ -300,7 +288,7 @@ function getRanks(year) {
   return yearRanks.get(year);
 }
 
-function showTooltip(event, d) {
+function showCountryTip(event, d) {
   const name = d.properties.name;
   const byYear = regionLookup.get(name);
   const current = byYear?.get(selectedYear);
@@ -316,7 +304,7 @@ function showTooltip(event, d) {
       <dl>
         <dt>AOD in ${selectedYear}</dt>
         <dd>
-          <span class="swatch" style="background:${colorScale(current.aod)}"></span>
+          <span class="swatch" style="background:${aodColor(current.aod)}"></span>
           ${current.aod.toFixed(3)} (${level})
         </dd>
         <dt>Rank</dt>
@@ -341,30 +329,7 @@ function showTooltip(event, d) {
 
   html += `<p class="hint">Click to see the trend</p>`;
 
-  tooltip.html(html).attr("hidden", null);
-  moveTooltip(event);
-}
-
-function moveTooltip(event) {
-  const node = tooltip.node();
-  const pad = 14;
-
-  let left = event.clientX + pad;
-  let top = event.clientY + pad;
-
-  // keep the tooltip on screen
-  if (left + node.offsetWidth > window.innerWidth) {
-    left = event.clientX - node.offsetWidth - pad;
-  }
-  if (top + node.offsetHeight > window.innerHeight) {
-    top = event.clientY - node.offsetHeight - pad;
-  }
-
-  tooltip.style("left", `${left}px`).style("top", `${top}px`);
-}
-
-function hideTooltip() {
-  tooltip.attr("hidden", true);
+  showTip(event, html);
 }
 
 function updateMap() {
@@ -374,231 +339,77 @@ function updateMap() {
 
 function updateLegend() {
   const legend = d3.select("#map-legend");
+  const ramp = (scale, [a, b]) => `linear-gradient(to right, ${d3.range(0, 1.01, 0.125).map(t => scale(a + t * (b - a))).join(",")})`;
+  const aodKey = `<span>AOD ${AOD_DOMAIN[0]}</span>
+    <div class="legend-color" style="background:${ramp(aodColor, AOD_DOMAIN)}"></div>
+    <span>${AOD_DOMAIN[1]}+</span>`;
 
   if (activeLayer === "aod") {
-    legend.html(`
-      <span>Low AOD</span>
-      <div class="legend-color"></div>
-      <span>High AOD</span>
-    `);
+    legend.html(aodKey);
   } else if (activeLayer === "smoke") {
     legend.html(`
-      <span>Fewer smoke days</span>
-      <div class="legend-color smoke-legend"></div>
-      <span>More smoke days</span>
+      <span>0</span>
+      <div class="legend-color" style="background:${ramp(smokeColorScale, [0, SMOKE_DAYS_MAX])}"></div>
+      <span>${SMOKE_DAYS_MAX}+ smoke days per year</span>
     `);
   } else {
-    legend.html(`
-      <span>AOD: yellow–red</span>
+    legend.html(`${aodKey}
       <span class="smoke-outline-key"></span>
-      <span>HMS smoke-observed cells</span>
+      <span>HMS smoke observed</span>
     `);
   }
 }
 
-// ---------- Regional Trends: one chart shared by every visualization ----------
-// Any vis can show its trend here with:
-//   document.dispatchEvent(new CustomEvent("trend:show", { detail: spec }))
-// spec = { source, title, summary?, yLabel, series: [{ name, color, values: [{x, y}] }],
-//          year?, xDomain?, marks?: [{x, label}], empty?, initial? }
-// initial: true paints only the in-section ".trend-mirror" copies and leaves #chart alone.
-let trendSpec = null;
-let globalAodValues = [];
-
-function countrySpec(country) {
-  const data = regionData
-    .filter(d => d.country === country)
-    .sort((a, b) => a.year - b.year);
+// ---------- Regional Trends: the clicked country's AOD over time ----------
+function drawCountryTrend(country) {
+  const box = d3.select("#chart").html("");
+  const data = regionData.filter(d => d.country === country).sort((a, b) => a.year - b.year);
   const name = displayNameOf(country);
-  const current = data.find(d => d.year === selectedYear);
 
-  return {
-    source: "country",
-    title: `${name} — Aerosol Optical Depth`,
-    empty: "No satellite AOD measurements are available for this country.",
-    summary: current
-      ? `${selectedYear} average AOD: ${current.aod.toFixed(4)}`
-      : `No AOD measurement available for ${selectedYear}.`,
-    yLabel: "Average AOD",
-    year: selectedYear,
-    series: [{ name, color: "#2563eb", values: data.map(d => ({ x: d.year, y: d.aod })) }]
-  };
-}
-
-function drawChart(country) {
-  renderTrend(countrySpec(country));
-}
-
-function renderTrend(spec) {
-  trendSpec = spec;
-  d3.selectAll("#chart, .trend-mirror").each(function () {
-    if (spec.initial && this.id === "chart") return;
-    paintTrend(d3.select(this), spec);
-  });
-}
-
-document.addEventListener("trend:show", event => renderTrend(event.detail));
-
-function paintTrend(box, spec) {
-  box.html("");
-  box.append("h3").text(spec.title);
-
-  if (!spec.series.some(s => s.values.length)) {
-    box.append("p").text(spec.empty ?? "No data available.");
+  box.append("h3").text(`${name} — Aerosol Optical Depth`);
+  if (!data.length) {
+    box.append("p").text("No satellite AOD measurements are available for this country.");
     return;
   }
-  if (spec.summary) box.append("p").text(spec.summary);
+  const current = data.find(d => d.year === selectedYear);
+  box.append("p").text(current
+    ? `${selectedYear} average AOD: ${current.aod.toFixed(4)}`
+    : `No AOD measurement available for ${selectedYear}.`);
 
-  const chartWidth = 700;
-  const chartHeight = 300;
-  const margin = { top: 25, right: 30, bottom: 45, left: 65 };
+  const W = 700, H = 300, m = { top: 25, right: 30, bottom: 45, left: 65 };
+  const svg = box.append("svg").attr("viewBox", `0 0 ${W} ${H}`).attr("width", "100%");
+  const x = d3.scaleLinear().domain([2003, 2024]).range([m.left, W - m.right]);
+  const y = d3.scaleLinear().domain([0, d3.max(data, d => d.aod) * 1.15]).range([H - m.bottom, m.top]);
 
-  const chartSvg = box.append("svg")
-    .attr("viewBox", `0 0 ${chartWidth} ${chartHeight}`)
-    .attr("width", "100%");
-
-  const x = d3.scaleLinear()
-    .domain(spec.xDomain ?? [2003, 2024])
-    .range([margin.left, chartWidth - margin.right]);
-
-  const y = d3.scaleLinear()
-    .domain([0, d3.max(spec.series, s => d3.max(s.values, v => v.y)) * 1.15 || 0.1])
-    .range([chartHeight - margin.bottom, margin.top]);
-
-  chartSvg.append("g")
-    .attr("transform", `translate(0,${chartHeight - margin.bottom})`)
+  svg.append("g").attr("transform", `translate(0,${H - m.bottom})`)
     .call(d3.axisBottom(x).ticks(11).tickFormat(d3.format("d")));
+  svg.append("g").attr("transform", `translate(${m.left},0)`).call(d3.axisLeft(y).ticks(6));
 
-  chartSvg.append("g")
-    .attr("transform", `translate(${margin.left},0)`)
-    .call(d3.axisLeft(y).ticks(6));
+  svg.append("path").datum(data).attr("fill", "none").attr("stroke", "#2563eb").attr("stroke-width", 2.5)
+    .attr("d", d3.line().x(d => x(d.year)).y(d => y(d.aod)));
+  svg.selectAll(null).data(data).join("circle").attr("class", "data-point")
+    .attr("cx", d => x(d.year)).attr("cy", d => y(d.aod))
+    .attr("r", d => d.year === selectedYear ? 5 : 3)
+    .attr("fill", d => d.year === selectedYear ? "#ef4444" : "#2563eb")
+    .append("title").text(d => `${name}, ${d.year}: ${d.aod.toFixed(3)}`);
 
-  // Annotations (e.g. a notable year)
-  for (const mark of spec.marks ?? []) {
-    chartSvg.append("line")
-      .attr("x1", x(mark.x)).attr("x2", x(mark.x))
-      .attr("y1", margin.top).attr("y2", chartHeight - margin.bottom)
-      .attr("stroke", "#94a3b8").attr("stroke-dasharray", "4 3");
-    chartSvg.append("text")
-      .attr("x", x(mark.x) - 6).attr("y", margin.top + 10)
-      .attr("text-anchor", "end").attr("font-size", 12).attr("fill", "#475569")
-      .text(mark.label);
-  }
-
-  spec.series.forEach(s => {
-    chartSvg.append("path")
-      .datum(s.values)
-      .attr("fill", "none")
-      .attr("stroke", s.color)
-      .attr("stroke-width", 2.5)
-      .attr("d", d3.line().x(d => x(d.x)).y(d => y(d.y)));
-
-    chartSvg.selectAll(null)
-      .data(s.values)
-      .join("circle")
-      .attr("class", "data-point")
-      .attr("cx", d => x(d.x))
-      .attr("cy", d => y(d.y))
-      .attr("r", d => d.x === spec.year ? 5 : 3)
-      .attr("fill", d => d.x === spec.year ? "#ef4444" : s.color)
-      .append("title")
-      .text(d => `${s.name}, ${d.x}: ${d.y.toFixed(3)}`);
-  });
-
-  if (spec.series.length > 1) {
-    const legend = chartSvg.append("g")
-      .attr("class", "trend-legend")
-      .attr("transform", `translate(${margin.left + 10},${margin.top - 12})`);
-    spec.series.forEach((s, i) => {
-      const item = legend.append("g").attr("transform", `translate(${i * 190},0)`);
-      item.append("line").attr("x2", 18).attr("stroke", s.color).attr("stroke-width", 3);
-      item.append("text").attr("x", 24).attr("y", 4).text(s.name);
-    });
-  }
-
-  chartSvg.append("text")
-    .attr("x", chartWidth / 2).attr("y", chartHeight - 5)
-    .attr("text-anchor", "middle").text(spec.xLabel ?? "Year");
-
-  chartSvg.append("text")
-    .attr("transform", "rotate(-90)")
-    .attr("x", -chartHeight / 2).attr("y", 18)
-    .attr("text-anchor", "middle").text(spec.yLabel);
+  svg.append("text").attr("x", W / 2).attr("y", H - 5).attr("text-anchor", "middle").text("Year");
+  svg.append("text").attr("transform", "rotate(-90)").attr("x", -H / 2).attr("y", 18)
+    .attr("text-anchor", "middle").text("Average AOD");
 }
-
-// ---------- Global AOD Trends ----------
-
-function updateGlobalChart() {
-
-  const current = globalAodValues.find(
-    d => d.x === selectedYear
-  );
-
-  const spec = {
-    source: "global",
-    title: "Global Average Aerosol Optical Depth",
-    summary: current
-      ? `${selectedYear} global average AOD: ${current.y.toFixed(4)}`
-      : `No global AOD data available for ${selectedYear}.`,
-    yLabel: "Area-weighted average AOD",
-    year: selectedYear,
-    series: [{
-      name: "Global average AOD",
-      color: "#167d85",
-      values: globalAodValues
-    }]
-  };
-
-  paintTrend(d3.select("#global-chart"), spec);
-}
-
-// One shared request for the world outline (main map and both case studies use it)
-const worldPromise = d3.json("data/world.geojson");
 
 Promise.all([
   worldPromise,
-  d3.csv("data/aod_map.csv", d3.autoType),
-  d3.csv("data/aod_regions.csv", d3.autoType),
-  d3.csv("data/processed/hms_smoke_grid_2deg_annual.csv", d3.autoType)
+  aodMapPromise,
+  aodRegionsPromise,
+  smokeGridPromise
 ])
 .then(([world, map, regions, smoke]) => {
   dataByYear = d3.group(map, d => d.year);
-
-// Calculate area-weighted global AOD averages.
-// Grid cells closer to the poles represent less surface area.
-
-globalAodValues = Array.from(dataByYear, ([year, rows]) => {
-
-  const validRows = rows.filter(d =>
-    Number.isFinite(d.aod) &&
-    Number.isFinite(d.latitude)
-  );
-
-  const totalWeight = d3.sum(validRows, d =>
-    Math.cos(d.latitude * Math.PI / 180)
-  );
-
-  const weightedAOD = totalWeight > 0
-    ? d3.sum(validRows, d =>
-        d.aod * Math.cos(d.latitude * Math.PI / 180)
-      ) / totalWeight
-    : null;
-
-  return {
-    x: +year,
-    y: weightedAOD
-  };
-
-}).filter(d => Number.isFinite(d.y))
-  .sort((a, b) => a.x - b.x);
-
-updateGlobalChart();
-
-regionData = regions;
+  regionData = regions;
   regionLookup = d3.index(regions, d => d.country, d => d.year);
 
-  smokeData = smoke;
-  smokeByYear = d3.group(smokeData, d => d.year);
+  smokeByYear = d3.group(smoke, d => d.year);
 
   countries = countryLayer.selectAll(".country")
     .data(world.features)
@@ -607,13 +418,13 @@ regionData = regions;
     .attr("d", path)
     .attr("vector-effect", "non-scaling-stroke")
     .style("cursor", "pointer")
-    .on("mouseenter", showTooltip)
-    .on("mousemove", moveTooltip)
-    .on("mouseleave", hideTooltip)
+    .on("mouseenter", showCountryTip)
+    .on("mousemove", moveTip)
+    .on("mouseleave", hideTip)
     .on("click", function(event, d) {
       selectedCountry = d.properties.name;
       updateCountries();
-      drawChart(selectedCountry);
+      drawCountryTrend(selectedCountry);
     });
 
   updateMap();
@@ -635,12 +446,7 @@ slider.addEventListener("input", function() {
   yearValue.textContent = selectedYear;
 
   updateMap();
-  updateGlobalChart();
-
-  // only refresh the chart if it is currently showing a country
-  if (selectedCountry && trendSpec?.source === "country") {
-    drawChart(selectedCountry);
-  }
+  if (selectedCountry) drawCountryTrend(selectedCountry);
 });
 
 
@@ -655,895 +461,655 @@ d3.selectAll(".buttons button")
       .classed("active", true);
 
     updateMap();
+    updateLegend();
   });
 
 // =====================================================================
-// Case study: Canadian wildfires (feeds the shared Regional Trends chart)
-// Wrapped in a function so its names cannot collide with the globals above.
+// Intro: one scrollytelling globe for every case study
+//
+// The left column is a list of .intro-step elements. Each step belongs to a
+// phase (data-phase = global | canada | australia | pollution | sahara) and
+// sets that phase's state through data-* attributes:
+//   camera:  data-zoom="world", or data-lng / data-lat / data-zoom
+//   scale:   data-scale="annual" | "monthly"   (Canada and Australia)
+//   time:    data-year="2023" (annual) or data-month="2019-12" (monthly)
+//   options: data-layer (global), data-metric (canada, australia)
+//   label:   data-label / data-label-lng / data-label-lat (optional)
+//
+// Every phase draws on the SAME MapLibre globe. A phase decides which layers
+// are visible, which countries are outlined, which controls appear above the
+// map, the legend, and the D3 chart under the map (click the chart to jump to
+// a year or month).
+//
+// Notes on putting everything on one globe:
+//  * Time: annual values are keyed by year; monthly values by a month index
+//    m = (year - 2003) * 12 + (month - 1), so Jan 2003 = 0. Each phase keeps
+//    its own time value and scale.
+//  * Grids: AOD/HMS cells are centered on odd half-degrees (..., 144.5, 146.5),
+//    the Australia fire cells on odd whole degrees (..., 143, 145). They are
+//    separate layers with separate lookups.
+//  * The monthly files (code/process_monthly.py) load in the background.
+//  * A globe (not Web Mercator) keeps every 2-degree cell its true shape.
 // =====================================================================
 (async () => {
-// Canadian wildfire smoke explorer (module scope; uses the page's global d3 v7).
-// Feeds the shared Regional Trends chart through the "trend:show" event (see main.js).
-const [world, rows] = await Promise.all([
-  worldPromise,
-  d3.csv("data/canada_smoke_aod_annual.csv", d3.autoType)
-]);
+  const container = document.getElementById("intro-map");
+  const steps = Array.from(document.querySelectorAll(".intro-step"));
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const narrow = window.matchMedia("(max-width: 900px)").matches;
 
-const canada = world.features.find(f => f.properties.name === "Canada");
-const W = 760, H = 640;
-const projection = d3.geoConicEqualArea().parallels([50, 70]).rotate([100, 0])
-  .fitExtent([[6, 6], [W - 6, H - 6]], d3.geoGraticule().extent([[-170, 24], [-45, 84]]).outline());
-const path = d3.geoPath(projection);
+  // ---------- Step activation (works even if the map fails) ----------
+  let activeStep = null;
+  let ready = false;
 
-const key = d => `${d.latitude},${d.longitude}`;
-const geom = new Map();
-const cellD = d => {
-  const k = key(d);
-  if (!geom.has(k)) {
-    const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => projection([d.longitude + a, d.latitude + b]));
-    geom.set(k, `M${c.join("L")}Z`);
+  function activate(step) {
+    if (step === activeStep) return;
+    activeStep = step;
+    steps.forEach(s => s.classList.toggle("is-active", s === step));
+    if (ready) applyStep(step);
   }
-  return geom.get(k);
-};
 
-const years = d3.range(2003, 2025);
-const byYear = d3.group(rows, d => d.year);
-const canadaCells = new Set(rows.filter(d => d.year === 2005 && d3.geoContains(canada, [d.longitude, d.latitude])).map(key));
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => { if (entry.isIntersecting) activate(entry.target); });
+  }, {
+    // On narrow screens the map is pinned to the top, so trigger lower down
+    rootMargin: narrow ? "-72% 0px -22% 0px" : "-45% 0px -45% 0px"
+  });
+  steps.forEach(s => observer.observe(s));
+  activate(steps[0]);
 
-// Canada-wide yearly means. HMS lists only cells where smoke was seen, so a missing cell counts as 0 smoke days.
-const canadaSeries = { smoke: [], aod: [] };
-for (const yr of years) {
-  const cells = (byYear.get(yr) ?? []).filter(d => canadaCells.has(key(d)));
-  canadaSeries.aod.push({ x: yr, y: d3.mean(cells, d => d.aod) });
-  if (yr >= 2005) canadaSeries.smoke.push({ x: yr, y: d3.sum(cells, d => d.smoke_days ?? 0) / cells.length });
-}
-const baseline = k => d3.mean(canadaSeries[k].filter(v => v.x <= 2022), v => v.y);
-const at = (k, yr) => canadaSeries[k].find(v => v.x === yr)?.y;
-
-const smokeCap = d3.quantile(rows.map(d => d.smoke_days).filter(v => v != null).sort(d3.ascending), 0.95);
-const metrics = {
-  smoke: {
-    title: "Wildfire smoke days", yLabel: "Mean smoke days per 2° cell", unit: "smoke days",
-    scale: d3.scaleSequentialSqrt(d3.interpolateBlues).domain([0, smokeCap]).clamp(true),
-    value: d => d.smoke_days, fmt: d3.format(".1f")
-  },
-  aod: {
-    title: "Aerosol Optical Depth", yLabel: "Mean AOD", unit: "AOD",
-    scale: d3.scaleSequential(d3.interpolateYlOrRd).domain([0.05, 0.4]).clamp(true), // same scale as the world map
-    value: d => d.aod, fmt: d3.format(".3f")
+  const hasWebGL = (() => {
+    try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; }
+  })();
+  if (typeof maplibregl === "undefined" || !hasWebGL) {
+    container.innerHTML = "<p class='intro-fallback'>The interactive globe needs WebGL 2, which this browser doesn't support. The maps further down show the same data.</p>";
+    return;
   }
-};
 
-let year = 2023, metric = "smoke", sel = null, timer = null;
-const slider = d3.select("#cs-year");
-const tooltip = d3.select("body").append("div").attr("class", "map-tooltip").attr("hidden", true);
-
-// ----- Map -----
-const svg = d3.select("#cs-map").attr("viewBox", `0 0 ${W} ${H}`);
-svg.append("defs").append("clipPath").attr("id", "cs-clip").append("path")
-  .attr("d", path(d3.geoGraticule().extent([[-170, 24], [-45, 84]]).outline()));
-const clipped = svg.append("g").attr("clip-path", "url(#cs-clip)");
-clipped.append("rect").attr("width", W).attr("height", H).attr("fill", "#e5edf4");
-clipped.append("g").selectAll("path").data(world.features).join("path")
-  .attr("d", path).attr("fill", "#f4f7fa").attr("stroke", "#cbd5e1").attr("stroke-width", 0.5);
-const cellLayer = clipped.append("g");
-clipped.append("path").datum(canada).attr("d", path).attr("fill", "none")
-  .attr("stroke", "#334155").attr("stroke-width", 1.4).attr("pointer-events", "none");
-
-function moveTip(e) {
-  const n = tooltip.node(), pad = 14;
-  let l = e.clientX + pad, t = e.clientY + pad;
-  if (l + n.offsetWidth > innerWidth) l = e.clientX - n.offsetWidth - pad;
-  if (t + n.offsetHeight > innerHeight) t = e.clientY - n.offsetHeight - pad;
-  tooltip.style("left", `${l}px`).style("top", `${t}px`);
-}
-
-function drawCells() {
-  const m = metrics[metric];
-  cellLayer.selectAll("path")
-    .data((byYear.get(year) ?? []).filter(d => m.value(d) != null), key)
-    .join("path")
-    .attr("d", cellD)
-    .attr("fill", d => m.scale(m.value(d)))
-    .attr("fill-opacity", 0.9)
-    .attr("stroke", d => key(d) === sel ? "#111827" : "none")
-    .attr("stroke-width", 2)
-    .style("cursor", "pointer")
-    .each(function (d) { if (key(d) === sel) d3.select(this).raise(); })
-    .on("mouseenter", (e, d) => {
-      tooltip.html(`<strong>${year}</strong><dl>
-        <dt>Smoke days</dt><dd>${d.smoke_days ?? 0} (${d.light_days ?? 0} light, ${d.medium_days ?? 0} medium, ${d.heavy_days ?? 0} heavy)</dd>
-        <dt>AOD</dt><dd>${d.aod.toFixed(3)}</dd></dl><p class="hint">Click to compare with Canada's average</p>`).attr("hidden", null);
-      moveTip(e);
-    })
-    .on("mousemove", moveTip)
-    .on("mouseleave", () => tooltip.attr("hidden", true))
-    .on("click", (e, d) => { sel = sel === key(d) ? null : key(d); update(); });
-}
-
-function drawLegend() {
-  const m = metrics[metric], max = m.scale.domain()[1];
-  d3.select("#cs-legend-bar").style("background",
-    `linear-gradient(to right, ${d3.range(0, 1.01, 0.1).map(t => m.scale(max * t * t)).join(",")})`);
-  d3.select("#cs-legend-min").text(metric === "aod" ? "0.05" : "0");
-  d3.select("#cs-legend-max").text(`${m.fmt(max)}+ ${m.unit}`);
-}
-
-// ----- Shared Regional Trends chart -----
-function cellSeries() {
-  return years.filter(yr => metric === "aod" || yr >= 2005).map(yr => {
-    const d = (byYear.get(yr) ?? []).find(r => key(r) === sel);
-    return { x: yr, y: metric === "aod" ? d?.aod : (d?.smoke_days ?? 0) };
-  }).filter(v => v.y != null);
-}
-
-function emitTrend(initial = false) {
-  const m = metrics[metric];
-  const series = [{ name: "Canada average", color: "#2563eb", values: canadaSeries[metric] }];
-  let summary = `${year}: Canada average ${m.fmt(at(metric, year))} ${m.unit}`;
-  if (sel) {
-    const [la, lo] = sel.split(",");
-    const vals = cellSeries();
-    series.push({ name: `Selected cell (${la}°, ${lo}°)`, color: "#f59e0b", values: vals });
-    summary += `; selected cell ${m.fmt(vals.find(v => v.x === year)?.y ?? 0)}`;
-  }
-  document.dispatchEvent(new CustomEvent("trend:show", { detail: {
-    source: "canada", initial, title: `Canada — ${m.title}`, yLabel: m.yLabel, summary, series,
-    year, marks: [{ x: 2023, label: "2023 fires" }]
-  } }));
-}
-
-// ----- Stats, state -----
-function drawStats() {
-  const card = k => {
-    const m = metrics[k], v = at(k, year), r = v / baseline(k);
-    return `<div class="bs-stat"><div class="bs-stat-value">${m.fmt(v)}</div>
-      <div class="bs-stat-sub">${m.unit}, Canada average<br>${r.toFixed(1)}× the ${k === "smoke" ? "2005" : "2003"}–2022 average</div></div>`;
-  };
-  d3.select("#cs-stats").html(card("smoke") + card("aod"));
-}
-
-function update() {
-  slider.property("value", year);
-  d3.select("#cs-year-label").text(year);
-  drawCells(); drawStats(); emitTrend();
-}
-
-function stop() { timer?.stop(); timer = null; d3.select("#cs-play").text("▶ Play"); }
-d3.select("#cs-play").on("click", () => {
-  if (timer) return stop();
-  if (year >= 2024) year = 2005;
-  d3.select("#cs-play").text("❚❚ Pause");
-  update();
-  timer = d3.interval(() => { if (year >= 2024) return stop(); year++; update(); }, 800);
-});
-slider.on("input", function () { stop(); year = +this.value; update(); });
-d3.selectAll("#cs-explorer .cs-toggle button").on("click", function () {
-  metric = this.dataset.metric;
-  d3.selectAll("#cs-explorer .cs-toggle button").classed("active", false);
-  d3.select(this).classed("active", true);
-  drawLegend(); update();
-});
-
-const prior = canadaSeries.smoke.filter(v => v.x <= 2022), rec = d3.greatest(prior, v => v.y), v23 = at("smoke", 2023);
-d3.select("#cs-takeaway").text(
-  `In 2023 the average Canadian grid cell saw ${v23.toFixed(0)} smoke days: ${(v23 / baseline("smoke")).toFixed(1)}× the 2005–2022 average ` +
-  `and ${(v23 / rec.y).toFixed(1)}× the previous record year (${rec.x}).`);
-
-drawLegend(); drawCells(); drawStats(); emitTrend(true);
-
-})().catch(err => console.error("Canada explorer failed to load:", err));
-
-
-// =====================================================================
-// Case study: Australian Black Summer
-// Wrapped in a function so its names cannot collide with the globals above.
-// =====================================================================
-(async () => {
-// Australian Black Summer explorer.
-const [world, grid, monthly] = await Promise.all([
-  worldPromise,
-  d3.csv("data/processed/australia_fire_grid_2019_2020.csv", d3.autoType),
-  d3.csv("data/processed/australia_fire_monthly_2019_2020.csv", d3.autoType)
-]);
-
-const W = 720, H = 680;
-const projection = d3.geoMercator().fitExtent([[8, 8], [W - 8, H - 8]],
-  { type: "MultiPoint", coordinates: [[111, -45], [155, -8]] });
-const path = d3.geoPath(projection);
-
-const byMonth = d3.group(grid, d => d.MONTH_INDEX);
-const seasonTotal = d3.sum(monthly, d => d.detections);
-const peak = d3.greatest(monthly, d => d.detections);
-const cap = f => d3.quantile(grid.map(f).sort(d3.ascending), 0.95);
-
-// Scales are fixed across all months so months can be compared.
-const modes = {
-  detections: {
-    scale: d3.scaleSequentialSqrt(d3.interpolateYlOrRd).domain([0, cap(d => d.detections)]).clamp(true),
-    value: d => d.detections, fmt: d3.format(","), unit: "detections per cell"
-  },
-  frp: {
-    scale: d3.scaleSequential(d3.interpolateYlOrRd).domain([0, cap(d => d.median_frp)]).clamp(true),
-    value: d => d.median_frp, fmt: v => `${v.toFixed(0)} MW`, unit: "median FRP per cell"
-  }
-};
-
-let month = 0, mode = "detections", timer = null;
-
-const slider = d3.select("#bs-month");
-const tooltip = d3.select("body").append("div").attr("class", "map-tooltip").attr("hidden", true);
-
-// ----- Map -----
-const svg = d3.select("#bs-map").attr("viewBox", `0 0 ${W} ${H}`);
-svg.append("rect").attr("width", W).attr("height", H).attr("fill", "#e5edf4");
-svg.append("g").selectAll("path").data(world.features).join("path")
-  .attr("d", path).attr("fill", "#f4f7fa").attr("stroke", "#cbd5e1").attr("stroke-width", 0.5);
-const cellLayer = svg.append("g");
-svg.append("g").selectAll("path")
-  .data(world.features.filter(d => d.properties.name === "Australia")).join("path")
-  .attr("d", path).attr("fill", "none").attr("stroke", "#475569").attr("stroke-width", 1)
-  .attr("pointer-events", "none");
-
-function moveTip(event) {
-  const n = tooltip.node(), pad = 14;
-  let left = event.clientX + pad, top = event.clientY + pad;
-  if (left + n.offsetWidth > innerWidth) left = event.clientX - n.offsetWidth - pad;
-  if (top + n.offsetHeight > innerHeight) top = event.clientY - n.offsetHeight - pad;
-  tooltip.style("left", `${left}px`).style("top", `${top}px`);
-}
-
-function drawCells() {
-  const m = modes[mode];
-  cellLayer.selectAll("rect")
-    .data(byMonth.get(month) ?? [], d => `${d.latitude},${d.longitude}`)
-    .join("rect")
-    .attr("x", d => projection([d.longitude - 1, d.latitude + 1])[0])
-    .attr("y", d => projection([d.longitude - 1, d.latitude + 1])[1])
-    .attr("width", d => projection([d.longitude + 1, 0])[0] - projection([d.longitude - 1, 0])[0])
-    .attr("height", d => projection([0, d.latitude - 1])[1] - projection([0, d.latitude + 1])[1])
-    .attr("fill", d => m.scale(m.value(d)))
-    .attr("fill-opacity", 0.88)
-    .on("mouseenter", (event, d) => {
-      tooltip.html(`<strong>${d.MONTH_LABEL}</strong><dl>
-        <dt>Detections</dt><dd>${d.detections.toLocaleString()}</dd>
-        <dt>Median FRP</dt><dd>${d.median_frp.toFixed(1)} MW</dd></dl>`).attr("hidden", null);
-      moveTip(event);
-    })
-    .on("mousemove", moveTip)
-    .on("mouseleave", () => tooltip.attr("hidden", true));
-}
-
-function drawLegend() {
-  const m = modes[mode], max = m.scale.domain()[1];
-  const stops = d3.range(0, 1.01, 0.1).map(t => m.scale(max * t * t)).join(",");
-  d3.select("#bs-legend-bar").style("background", `linear-gradient(to right, ${stops})`);
-  d3.select("#bs-legend-min").text("0");
-  d3.select("#bs-legend-max").text(`${m.fmt(Math.round(max))}+ ${m.unit}`);
-}
-
-// ----- Monthly bar chart -----
-const cw = 440, ch = 280, mg = { top: 30, right: 10, bottom: 50, left: 52 };
-const chart = d3.select("#bs-chart").attr("viewBox", `0 0 ${cw} ${ch}`);
-const x = d3.scaleBand().domain(monthly.map(d => d.MONTH_INDEX)).range([mg.left, cw - mg.right]).padding(0.15);
-const y = d3.scaleLinear().domain([0, peak.detections]).nice().range([ch - mg.bottom, mg.top]);
-
-chart.append("g").attr("transform", `translate(0,${ch - mg.bottom})`)
-  .call(d3.axisBottom(x).tickFormat(i => monthly[i].MONTH_LABEL.slice(0, 3)).tickSizeOuter(0));
-chart.append("g").attr("transform", `translate(${mg.left},0)`).call(d3.axisLeft(y).ticks(5, "~s"));
-chart.append("text").attr("transform", "rotate(-90)").attr("x", -ch / 2).attr("y", 14)
-  .attr("text-anchor", "middle").attr("font-size", 11).text("Fire detections per month");
-for (const yr of [2019, 2020]) {
-  const idx = monthly.filter(d => d.YEAR === yr).map(d => x(d.MONTH_INDEX));
-  chart.append("text").attr("x", (d3.min(idx) + d3.max(idx) + x.bandwidth()) / 2).attr("y", ch - 12)
-    .attr("text-anchor", "middle").attr("font-size", 11).attr("fill", "#475569").text(yr);
-}
-const bars = chart.selectAll(".bs-bar").data(monthly).join("rect")
-  .attr("class", "bs-bar").attr("x", d => x(d.MONTH_INDEX)).attr("width", x.bandwidth())
-  .attr("y", d => y(d.detections)).attr("height", d => y(0) - y(d.detections))
-  .style("cursor", "pointer")
-  .on("click", (e, d) => { stop(); setMonth(d.MONTH_INDEX); });
-bars.append("title").text(d => `${d.MONTH_LABEL}: ${d.detections.toLocaleString()} detections`);
-chart.append("text").attr("x", x(peak.MONTH_INDEX) + x.bandwidth() / 2).attr("y", y(peak.detections) - 8)
-  .attr("text-anchor", "middle").attr("font-size", 11).attr("font-weight", 600)
-  .text(`Peak: ${peak.detections.toLocaleString()}`);
-
-// ----- State updates -----
-function render() {
-  const d = monthly[month];
-  slider.property("value", month).attr("aria-valuetext", d.MONTH_LABEL);
-  d3.select("#bs-month-label").text(d.MONTH_LABEL);
-  d3.select("#bs-stats").html(`
-    <div class="bs-stat"><div class="bs-stat-value">${d.detections.toLocaleString()}</div>
-      <div class="bs-stat-sub">detections (${d3.format(".0%")(d.detections / seasonTotal)} of the season)</div></div>
-    <div class="bs-stat"><div class="bs-stat-value">${d.median_frp.toFixed(1)} MW</div>
-      <div class="bs-stat-sub">median fire radiative power</div></div>`);
-  bars.attr("fill", b => b.MONTH_INDEX === month ? "#ef4444" : "#2563eb");
-  drawCells();
-}
-function setMonth(i) { month = i; render(); }
-
-function stop() {
-  if (timer) { timer.stop(); timer = null; }
-  d3.select("#bs-play").text("▶ Play");
-}
-d3.select("#bs-play").on("click", () => {
-  if (timer) return stop();
-  if (month >= monthly.length - 1) setMonth(0);
-  d3.select("#bs-play").text("❚❚ Pause");
-  timer = d3.interval(() => {
-    if (month >= monthly.length - 1) return stop();
-    setMonth(month + 1);
-  }, 900);
-});
-slider.on("input", function () { stop(); setMonth(+this.value); });
-d3.selectAll(".bs-toggle button").on("click", function () {
-  mode = this.dataset.mode;
-  d3.selectAll(".bs-toggle button").classed("active", false);
-  d3.select(this).classed("active", true);
-  drawLegend(); drawCells();
-});
-
-// Takeaway is computed from the data so it can't drift from the charts.
-const feb = monthly.find(d => d.MONTH_LABEL.startsWith("Feb"));
-d3.select("#bs-takeaway").text(
-  `${peak.MONTH_LABEL} alone holds ${d3.format(".0%")(peak.detections / seasonTotal)} of the season's ` +
-  `${seasonTotal.toLocaleString()} detections. By ${feb.MONTH_LABEL}, monthly detections are ` +
-  `${d3.format(".0%")(feb.detections / peak.detections)} of that peak.`);
-
-drawLegend();
-render();
-
-})().catch(err => console.error("Black Summer explorer failed to load:", err));
-
-
-// =====================================================================
-// Case study: Sahara Dust and Dense Aerosol Patterns
-// =====================================================================
-
-(async () => {
-    const [world, mapData, regionData] = await Promise.all([
-        worldPromise,
-        d3.csv("data/aod_map.csv", d3.autoType),
-        d3.csv("data/aod_regions.csv", d3.autoType)
-    ]);
-    // ----- Map dimensions and projection -----
-    const W = 900;
-    const H = 480;
-
-    const bounds = {
-        west: -20,
-        east: 45,
-        south: 5,
-        north: 38
-    };
-
-    const region = {
-        type: "Polygon",
-        coordinates: [[
-            [bounds.west, bounds.south],
-            [bounds.east, bounds.south],
-            [bounds.east, bounds.north],
-            [bounds.west, bounds.north],
-            [bounds.west, bounds.south]
-        ]]
-    };
-
-    
-    const projection = d3.geoMercator()
-    .fitExtent(
-        [[20, 20], [W - 20, H - 20]],
-        region
-    );
-
-    // Zoom in while keeping the map centered.
-    const zoom = 5;
-    const translate = projection.translate();
-
-    projection
-        .scale(projection.scale() * zoom)
-        .translate([
-            W / 2 + (translate[0] - W / 2) * zoom - 150,
-            H / 2 + (translate[1] - H /2 ) * zoom 
-        ]);
-
-    const path = d3.geoPath(projection);
-
-
-    // ----- Map SVG -----
-    const map = d3.select("#sahara-map")
-        .attr("viewBox", `0 0 ${W} ${H}`);
-    map.append("defs")
-        .append("clipPath")
-        .attr("id", "sahara-clip")
-        .append("rect")
-        .attr("width", W)
-        .attr("height", H);
-    const mapLayer = map.append("g")
-        .attr("clip-path", "url(#sahara-clip)");
-
-    // Background
-    mapLayer.append("rect")
-        .attr("width", W)
-        .attr("height", H)
-        .attr("fill", "#e5edf4");
-
-    // Countries: background
-    mapLayer.append("g")
-        .selectAll("path")
-        .data(world.features)
-        .join("path")
-        .attr("d", path)
-        .attr("fill", "#f4f7fa")
-        .attr("stroke", "none");
-
-    // AOD grid cells
-
-    const cellLayer = mapLayer.append("g");
-
-    // Country outlines: draw ABOVE the aerosol data
-
-    const countryOutlineLayer = mapLayer.append("g")
-        .selectAll("path")
-        .data(world.features)
-        .join("path")
-        .attr("d", path)
-        .attr("fill", "none")
-        .attr("stroke", "#64748b")
-        .attr("stroke-width", 1)
-        .attr("vector-effect", "non-scaling-stroke")
-        .style("pointer-events", "none");
-    const colorScale = d3.scaleSequential(
-        d3.interpolateYlOrRd
-    )
-        .domain([0.05, 0.4])
-        .clamp(true);
-
-    const years = d3.range(2003, 2025);
-    const mapByYear = d3.group(
-      mapData,
-      d => d.year
-    );
-
-    // ----- Comparison regions -----
-    const regions = {
-        "Sahara region": [
-            "Algeria",
-            "Chad",
-            "Egypt",
-            "Libya",
-            "Mali",
-            "Mauritania",
-            "Morocco",
-            "Niger",
-            "Sudan",
-            "Tunisia"
-        ],
-
-        "India": [
-            "India"
-        ],
-
-        "China": [
-            "China"
-        ]
-    };
-
-    const regionColors = {
-        "Sahara region": "#d97706",
-        "India": "#2563eb",
-        "China": "#0d9488"
-    };
-
-    // Calculate annual averages from country-level AOD data.
-    // Each country contributes equally to its regional average.
-
-    const comparisonData = [];
-    for (const year of years) {
-        for (const [regionName, countries] of Object.entries(regions)) {
-
-            const values = regionData.filter(d =>
-                d.year === year &&
-                countries.includes(d.country) &&
-                d.aod != null
-            );
-
-            comparisonData.push({
-                year,
-                region: regionName,
-                aod: d3.mean(values, d => d.aod)
-            });
-
-        }
-
-    }
-
-    const comparisonByRegion = d3.group(
-        comparisonData,
-        d => d.region
-    );
-
-    // ----- Chart dimensions -----
-    const chartWidth = 760;
-    const chartHeight = 340
-    const margin = {
-        top: 35,
-        right: 35,
-        bottom: 50,
-        left: 65
-    };
-
-    const chart = d3.select("#sahara-chart")
-        .append("svg")
-        .attr("viewBox", `0 0 ${chartWidth} ${chartHeight}`)
-        .attr("width", "100%");
-    // ----- Chart hover tooltip -----
-    const chartTooltip = d3.select("body")
-    .append("div")
-    .attr("class", "map-tooltip")
-    .style("position", "fixed")
-    .style("display", "none");
-    const x = d3.scaleLinear()
-        .domain([2003, 2024])
-        .range([margin.left, chartWidth - margin.right]);
-    const maxAOD = d3.max(comparisonData, d => d.aod) || 0.5;
-    const y = d3.scaleLinear()
-        .domain([0, maxAOD * 1.1])
-        .nice()
-        .range([chartHeight - margin.bottom, margin.top]);
-    chart.append("g")
-        .attr("transform", `translate(0,${chartHeight - margin.bottom})`)
-        .call(
-            d3.axisBottom(x)
-                .ticks(11)
-                .tickFormat(d3.format("d"))
-        );
-    chart.append("g")
-        .attr("transform", `translate(${margin.left},0)`)
-        .call(d3.axisLeft(y));
-
-    // Axis labels
-    chart.append("text")
-        .attr("x", chartWidth / 2)
-        .attr("y", chartHeight - 8)
-        .attr("text-anchor", "middle")
-        .text("Year");
-
-    chart.append("text")
-        .attr("transform", "rotate(-90)")
-        .attr("x", -chartHeight / 2)
-        .attr("y", 17)
-        .attr("text-anchor", "middle")
-        .text("Average AOD");
-
-    // ----- Draw comparison lines -----
-    const line = d3.line()
-        .defined(d => d.aod != null)
-        .x(d => x(d.year))
-        .y(d => y(d.aod));
-
-    for (const [name, values] of comparisonByRegion) {
-
-        chart.append("path")
-            .datum(values)
-            .attr("class", "sahara-line")
-            .attr("fill", "none")
-            .attr("stroke", regionColors[name])
-            .attr("stroke-width", 3)
-            .attr("d", line);
-
-        chart.selectAll(`.point-${name.replaceAll(" ", "-")}`)
-            .data(values.filter(d => d.aod != null))
-            .join("circle")
-            .attr("class", `sahara-point point-${name.replaceAll(" ", "-")}`)
-            .attr("cx", d => x(d.year))
-            .attr("cy", d => y(d.aod))
-            .attr("r", 3)
-            .attr("fill", regionColors[name])
-            .style("cursor", "pointer")
-            .on("mouseenter", function(event, d) {
-
-                chartTooltip
-                    .style("display", "block")
-                    .html(`
-                        <strong>${name}</strong>
-                        <dl>
-                            <dt>Year</dt>
-                            <dd>${d.year}</dd>
-                            <dt>Average AOD</dt>
-                            <dd>${d.aod.toFixed(3)}</dd>
-                        </dl>
-                    `);
-
-                d3.select(this)
-                    .attr("r", 6);
-
-            })
-            .on("mousemove", function(event) {
-
-                chartTooltip
-                    .style("left", `${event.clientX + 12}px`)
-                    .style("top", `${event.clientY + 12}px`);
-
-            })
-            .on("mouseleave", function() {
-
-                chartTooltip.style("display", "none");
-
-                d3.select(this)
-                    .attr("r", 3);
-
-            });
-
-    }
-    // Chart legend
-    const legend = chart.append("g")
-        .attr("class", "sahara-chart-legend")
-        .attr("transform", `translate(${margin.left},15)`);
-    Object.entries(regionColors).forEach(([name, color], i) => {
-        const item = legend.append("g")
-            .attr("transform", `translate(${i * 190},0)`);
-        item.append("line")
-            .attr("x2", 20)
-            .attr("stroke", color)
-            .attr("stroke-width", 3);
-        item.append("text")
-            .attr("x", 27)
-            .attr("y", 4)
-            .text(name);
-    });
-
-    // ----- Selected year indicator -----
-    const yearLine = chart.append("line")
-        .attr("y1", margin.top + 25)
-        .attr("y2", chartHeight - margin.bottom - 25)
-        .attr("stroke", "#dc2626")
-        .attr("stroke-width", 2)
-        .attr("stroke-dasharray", "4 3");
-
-    const yearCircle = chart.append("circle")
-        .attr("r", 6)
-        .attr("fill", "#dc2626")
-        .attr("stroke", "white")
-        .attr("stroke-width", 2);
-
-    const yearLabel = chart.append("text")
-        .attr("y", margin.top + 15)
-        .attr("text-anchor", "middle")
-        .attr("font-size", 13)
-        .attr("font-weight", "bold")
-        .attr("fill", "#dc2626");
-
-          // ----- Drag selected year indicator -----
-
-    const dragYear = d3.drag()
-        .on("start", function() {
-            stop();
-        })
-        .on("drag", function(event) {
-
-            const position = d3.pointer(event, chart.node());
-            const year = Math.round(x.invert(position[0]));
-
-            setYear(Math.max(2003, Math.min(2024, year)));
-
-        });
-
-    yearLine
-        .style("cursor", "ew-resize")
-        .style("pointer-events", "stroke")
-        .call(dragYear);
-
-    yearCircle
-        .style("cursor", "ew-resize")
-        .call(dragYear);
-
-    yearLabel
-        .style("cursor", "ew-resize")
-        .call(dragYear);
-
-    // ----- Chart interaction -----
-    const chartOverlay = chart.append("rect")
-        .attr("x", margin.left)
-        .attr("y", margin.top)
-        .attr("width", chartWidth - margin.left - margin.right)
-        .attr("height", chartHeight - margin.top - margin.bottom)
-        .attr("fill", "transparent")
-        .style("cursor", "crosshair")
-        .on("click", function(event) {
-
-            const position = d3.pointer(event, this);
-            const selected = Math.round(x.invert(position[0]));
-            setYear(Math.max(2003, Math.min(2024, selected)));
-
-        });
-
-        chartOverlay.lower();
-
-    // ----- Controls -----
-
-    let selectedYear = 2003;
+  // ---------- Map (created first so it loads while the data downloads) ----------
+  const map = new maplibregl.Map({
+    container,
+    style: {
+      version: 8,
+      projection: { type: "globe" },
+      sources: {},
+      // The background layer paints the ocean on the globe's surface
+      layers: [{ id: "background", type: "background", paint: { "background-color": "#dbe6ef" } }]
+    },
+    center: [-35, 25],
+    zoom: 1,
+    minZoom: 0,
+    maxZoom: 6,
+    dragRotate: false,
+    pitchWithRotate: false,
+    attributionControl: false
+  });
+
+  // Let the page scroll over the globe; zoom with the buttons instead
+  map.scrollZoom.disable();
+  map.touchZoomRotate.disableRotation();
+  if (window.matchMedia("(pointer: coarse)").matches) map.dragPan.disable();
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+  map.addControl(new maplibregl.AttributionControl({
+    compact: true,
+    customAttribution: "AOD: NASA MODIS · Smoke: NOAA HMS · Fires: MODIS active fire"
+  }));
+  new ResizeObserver(() => map.resize()).observe(container);
+  // Start the compact attribution collapsed (it opens expanded on small maps)
+  map.once("load", () =>
+    container.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show"));
+
+  // Play / pause button that steps a time value forward one unit at a time.
+  // Pressing play at the end starts over from the beginning. Returns { stop }.
+  function createPlayer(button, { get, set, min, max, interval }) {
     let timer = null;
+    const stop = () => {
+      timer?.stop();
+      timer = null;
+      button.text("▶ Play");
+    };
+    button.on("click", () => {
+      if (timer) return stop();
+      if (get() >= max()) set(min());
+      button.text("❚❚ Pause");
+      timer = d3.interval(() => (get() >= max() ? stop() : set(get() + 1)), interval());
+    });
+    return { stop };
+  }
 
-    const slider = d3.select("#sahara-year");
-    const playButton = d3.select("#sahara-play");
+  const [world, aodRows, smokeRows, regionRows] = await Promise.all([
+    worldPromise, aodMapPromise, smokeGridPromise, aodRegionsPromise,
+    new Promise(resolve => map.on("load", resolve))
+  ]);
 
+  // ---------- Time helpers ----------
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const mIndex = (year, month) => (year - 2003) * 12 + (month - 1);
+  const mYear = m => 2003 + Math.floor(m / 12);
+  const mLabel = m => `${MONTHS[m % 12]} ${mYear(m)}`;
+  const parseMonth = s => { const [y, mo] = s.split("-").map(Number); return mIndex(y, mo); };
 
-    const mapTooltip = d3.select("body")
-    .append("div")
-    .attr("class", "map-tooltip")
-    .style("position", "fixed")
-    .style("display", "none")
-    .style("pointer-events", "none");
+  // ---------- Grids ----------
+  // GeoJSON square for a 2-degree cell (shared corner helper, unprojected, ring closed)
+  const square = (lon, lat) => {
+    const c = cellCorners(lon, lat, p => p);
+    return { type: "Polygon", coordinates: [[...c, c[0]]] };
+  };
+  const cellId = (lon, lat) => `${lon.toFixed(1)},${lat.toFixed(1)}`;
+  // AOD + HMS: cells centered on lon = -179.5 + 2k, lat = -77.5 + 2k
+  const snapAod = (lng, lat) =>
+    cellId(-179.5 + 2 * Math.round((lng + 179.5) / 2), -77.5 + 2 * Math.round((lat + 77.5) / 2));
+  // Australia fires: cells centered on odd whole degrees
+  const snapFire = (lng, lat) =>
+    cellId(1 + 2 * Math.round((lng - 1) / 2), 1 + 2 * Math.round((lat - 1) / 2));
 
-    
-    // Draw the map for the selected year
+  // Every gridded dataset, keyed by name. Each holds rows grouped by time step.
+  const sources = {};
+  function addSource(name, rows, timeOf, props) {
+    sources[name] = { byTime: d3.group(rows, timeOf), props };
+  }
+  addSource("aod", aodRows.filter(d => Number.isFinite(d.aod)), d => d.year, d => ({ aod: d.aod }));
+  addSource("smoke", smokeRows, d => d.year, d => ({ days: d.smoke_days }));
 
-    
-    function drawMap() {
+  const fcCache = new Map();
+  const lookupCache = new Map();
+  const emptyFC = { type: "FeatureCollection", features: [] };
 
-      const rows = mapByYear.get(selectedYear) || [];
-
-      const cells = rows.map(d => {
-
-          const corners = [
-              [d.longitude - 1, d.latitude - 1],
-              [d.longitude + 1, d.latitude - 1],
-              [d.longitude + 1, d.latitude + 1],
-              [d.longitude - 1, d.latitude + 1]
-          ].map(point => projection(point));
-
-          return {
-              corners,
-              aod: d.aod
-          };
-
-      }).filter(d =>
-          d.corners.every(point =>
-              point &&
-              Number.isFinite(point[0]) &&
-              Number.isFinite(point[1])
-          ) &&
-          Number.isFinite(d.aod)
-      );
-
-      cellLayer.selectAll("path")
-          .data(cells)
-          .join("path")
-          .attr("d", d => `M${d.corners.join("L")}Z`)
-          .attr("fill", d => colorScale(d.aod))
-          .attr("stroke", "none")
-          .style("pointer-events", "all")
-          .on("mouseenter", function(event, d) {
-
-            mapTooltip
-                .style("display", "block")
-                .html(`
-                  <strong>AOD</strong>
-                  <p><strong>${d.aod.toFixed(3)}</strong></p>
-              `);
-        
-        })
-          .on("mousemove", function(event) {
-
-              mapTooltip
-                  .style("left", `${event.clientX + 12}px`)
-                  .style("top", `${event.clientY + 12}px`);
-
-          })
-          .on("mouseleave", function() {
-
-              mapTooltip.style("display", "none");
-
-          });
+  // GeoJSON for one source at one time step (null if that source hasn't loaded yet)
+  function geojson(name, t) {
+    if (!sources[name]) return null;
+    const id = `${name}:${t}`;
+    if (!fcCache.has(id)) {
+      const rows = sources[name].byTime.get(t) ?? [];
+      fcCache.set(id, {
+        type: "FeatureCollection",
+        features: rows.map(d => ({ type: "Feature", properties: sources[name].props(d), geometry: square(d.longitude, d.latitude) }))
+      });
     }
+    return fcCache.get(id);
+  }
 
-
-    // Update the chart's selected year indicator
-
-    function updateChartYear() {
-
-        yearLine
-            .attr("x1", x(selectedYear))
-            .attr("x2", x(selectedYear));
-
-        yearLabel
-            .attr("x", x(selectedYear))
-            .text(selectedYear);
-
-        const sahara = comparisonByRegion
-            .get("Sahara region")
-            .find(d => d.year === selectedYear);
-
-        if (sahara && sahara.aod != null) {
-
-            yearCircle
-                .attr("cx", x(selectedYear))
-                .attr("cy", y(sahara.aod))
-                .attr("display", null);
-
-        } else {
-
-            yearCircle.attr("display", "none");
-
-        }
-
+  // cellId -> row for one source at one time step
+  function lookup(name, t) {
+    if (!sources[name]) return new Map();
+    const id = `${name}:${t}`;
+    if (!lookupCache.has(id)) {
+      lookupCache.set(id, new Map((sources[name].byTime.get(t) ?? []).map(d => [cellId(d.longitude, d.latitude), d])));
     }
+    return lookupCache.get(id);
+  }
 
-    // Update map, slider, and chart together
+  // ---------- Annual series ----------
+  const yearsAll = d3.range(2003, 2025);
+  // Area-weighted: cells nearer the poles cover less of Earth's surface
+  const cosLat = d => Math.cos(d.latitude * Math.PI / 180);
+  const globalSeries = yearsAll.map(t => {
+    const rows = sources.aod.byTime.get(t) ?? [];
+    return { t, y: d3.sum(rows, d => d.aod * cosLat(d)) / d3.sum(rows, cosLat) };
+  });
 
-    function setYear(year) {
+  // Cells whose centers lie inside a country (from the 2005 AOD grid; the bounding box skips most of the world)
+  const cellsIn = (name, [lo0, lo1, la0, la1]) => {
+    const feature = world.features.find(f => f.properties.name === name);
+    const candidates = (sources.aod.byTime.get(2005) ?? [])
+      .filter(d => d.longitude > lo0 && d.longitude < lo1 && d.latitude > la0 && d.latitude < la1);
+    return candidates.filter(d => d3.geoContains(feature, [d.longitude, d.latitude])).map(d => cellId(d.longitude, d.latitude));
+  };
+  const canadaCells = cellsIn("Canada", [-142, -50, 40, 85]);
+  const australiaCells = cellsIn("Australia", [110, 156, -45, -9]);
 
-        selectedYear = year;
+  // Mean AOD over a set of cells; smoke days averaged with missing cells = 0
+  const meanAod = (name, t, cells) => { const l = lookup(name, t); return d3.mean(cells, id => l.get(id)?.aod); };
+  const meanSmoke = (name, t, cells) => { const l = lookup(name, t); return d3.sum(cells, id => l.get(id)?.smoke_days ?? 0) / cells.length; };
 
-        slider.property("value", selectedYear);
+  const series = {
+    canadaSmoke: { annual: d3.range(2005, 2025).map(t => ({ t, y: meanSmoke("smoke", t, canadaCells) })), monthly: [] },
+    canadaAod: { annual: d3.range(2005, 2025).map(t => ({ t, y: meanAod("aod", t, canadaCells) })), monthly: [] },
+    ausAod: { annual: yearsAll.map(t => ({ t, y: meanAod("aod", t, australiaCells) })), monthly: [] },
+    ausDetections: { annual: [], monthly: [] },
+    ausFrp: { monthly: [] }
+  };
 
-        d3.select("#sahara-year-label")
-            .text(selectedYear);
+  // Yearly mean of country-level AOD across a group of countries (each country weighs the same)
+  const SAHARA_COUNTRIES = ["Algeria", "Chad", "Egypt", "Libya", "Mali", "Mauritania", "Morocco", "Niger", "Sudan", "Tunisia"];
+  const regionSeries = countries => yearsAll.map(t => ({
+    t, y: d3.mean(regionRows.filter(d => d.year === t && countries.includes(d.country)), d => d.aod)
+  }));
+  const indiaSeries = regionSeries(["India"]);
+  const chinaSeries = regionSeries(["China"]);
+  const saharaSeries = regionSeries(SAHARA_COUNTRIES);
 
-        drawMap();
-        updateChartYear();
+  // ---------- Monthly data (loads in the background) ----------
+  let monthlyReady = false;
+  let fireCaps = { monthly: { det: 1, frp: 1 }, annual: { det: 1 } };
 
+  Promise.all([
+    d3.csv("data/processed/hms_smoke_grid_2deg_monthly.csv", d3.autoType),
+    d3.csv("data/processed/aod_monthly_north_america.csv", d3.autoType),
+    d3.csv("data/processed/aod_monthly_australia.csv", d3.autoType),
+    d3.csv("data/processed/australia_fire_grid_2003_2025.csv", d3.autoType),
+    d3.csv("data/processed/australia_fire_monthly_2003_2025.csv", d3.autoType)
+  ]).then(([smokeM, aodNA, aodAU, fireGrid, fireMonthly]) => {
+    const lastMonth = mIndex(2024, 12);
+    const byMonth = d => mIndex(d.year, d.month);
+    addSource("smoke-m", smokeM, byMonth, d => ({ days: d.smoke_days }));
+    addSource("aod-na", aodNA, byMonth, d => ({ aod: d.aod }));
+    addSource("aod-au", aodAU, byMonth, d => ({ aod: d.aod }));
+
+    const fires = fireGrid.filter(d => d.MONTH_INDEX <= lastMonth);
+    addSource("fire-m", fires, d => d.MONTH_INDEX, d => ({ det: d.detections, frp: d.median_frp }));
+    // Annual fires: detections summed per cell per calendar year
+    const fireAnnual = d3.flatRollup(fires, v => d3.sum(v, d => d.detections), d => d.YEAR, d => d.latitude, d => d.longitude)
+      .map(([year, latitude, longitude, detections]) => ({ year, latitude, longitude, detections }));
+    addSource("fire-a", fireAnnual, d => d.year, d => ({ det: d.detections }));
+
+    // Color caps at the 95th percentile, fixed across time so steps are comparable
+    const q95 = values => d3.quantile(values.sort(d3.ascending), 0.95);
+    fireCaps = {
+      monthly: { det: q95(fires.map(d => d.detections)), frp: q95(fires.map(d => d.median_frp)) },
+      annual: { det: q95(fireAnnual.map(d => d.detections)) }
+    };
+
+    const months = d3.range(0, lastMonth + 1);
+    const canadaMonths = months.filter(m => mYear(m) >= 2005);
+    series.canadaSmoke.monthly = canadaMonths.map(t => ({ t, y: meanSmoke("smoke-m", t, canadaCells) }));
+    series.canadaAod.monthly = canadaMonths.map(t => ({ t, y: meanAod("aod-na", t, canadaCells) }));
+    series.ausAod.monthly = months.map(t => ({ t, y: meanAod("aod-au", t, australiaCells) }));
+    const fm = fireMonthly.filter(d => d.MONTH_INDEX <= lastMonth);
+    series.ausDetections.monthly = fm.map(d => ({ t: d.MONTH_INDEX, y: d.detections }));
+    series.ausFrp.monthly = fm.map(d => ({ t: d.MONTH_INDEX, y: d.median_frp }));
+    series.ausDetections.annual = d3.rollups(fm, v => d3.sum(v, d => d.detections), d => d.YEAR)
+      .map(([t, y]) => ({ t, y }));
+
+    monthlyReady = true;
+    if (ready) render();
+  }).catch(err => console.error("Monthly data failed to load:", err));
+
+  // ---------- Color scales ----------
+  const [AOD_MIN, AOD_MAX] = AOD_DOMAIN;
+  const SMOKE_MAX = { annual: SMOKE_DAYS_MAX, monthly: 31 };
+  const ramp = (n, f) => d3.range(0, 1.0001, 1 / n).flatMap(f);
+  const aodStops = ramp(8, t => [AOD_MIN + t * (AOD_MAX - AOD_MIN), d3.interpolateYlOrRd(t)]);
+  const smokeStops = max => ramp(8, t => [t * max, d3.interpolateBlues(0.1 + 0.9 * t)]);
+  // Fires use a pink-purple ramp so they can't be mistaken for AOD; detections use a square-root scale
+  const fireStops = (max, sqrt) => ramp(8, t => [(sqrt ? t * t : t) * max, d3.interpolatePuRd(0.15 + 0.85 * t)]);
+  const gradient = s => `linear-gradient(to right, ${s.filter((_, i) => i % 2).join(",")})`;
+
+  // ---------- Layers (bottom to top) ----------
+  map.addSource("countries", { type: "geojson", data: world });
+  ["aod", "smoke", "fire"].forEach(id => map.addSource(id, { type: "geojson", data: emptyFC }));
+
+  map.addLayer({ id: "land", type: "fill", source: "countries", paint: { "fill-color": "#f4f7fa" } });
+  map.addLayer({ id: "aod-fill", type: "fill", source: "aod", paint: {
+    "fill-color": ["interpolate", ["linear"], ["get", "aod"], ...aodStops], "fill-opacity": 0.9, "fill-antialias": false } });
+  map.addLayer({ id: "smoke-fill", type: "fill", source: "smoke", paint: {
+    "fill-color": "#000", "fill-opacity": 0.9, "fill-antialias": false } });
+  map.addLayer({ id: "smoke-line", type: "line", source: "smoke", paint: {
+    "line-color": "#111827", "line-width": 0.7, "line-opacity": 0.75 } });
+  map.addLayer({ id: "fire-fill", type: "fill", source: "fire", paint: {
+    "fill-color": "#000", "fill-opacity": 0.92, "fill-antialias": false } });
+  map.addLayer({ id: "borders", type: "line", source: "countries", paint: { "line-color": "#64748b", "line-width": 0.5 } });
+  map.addLayer({ id: "highlight", type: "line", source: "countries", filter: ["in", ["get", "name"], ["literal", []]],
+    paint: { "line-color": "#0f172a", "line-width": 2.2 } });
+
+  // ---------- Phases ----------
+  const fmt3 = d3.format(".3f");
+  const fmt0 = d3.format(",.0f");
+  const fmt1 = d3.format(".1f");
+  const annualTime = (min, max) => ({ min, max, label: String, tickValues: null, tickFormat: d3.format("d"), speed: 900 });
+  const monthlyTime = (y0, y1) => ({
+    min: mIndex(y0, 1), max: mIndex(y1, 12), label: mLabel, speed: 250,
+    tickValues: d3.range(y0, y1 + 1, y1 - y0 > 12 ? 2 : 1).map(y => mIndex(y, 1)),
+    tickFormat: m => String(mYear(m))
+  });
+  const scaleOption = { key: "scale", choices: [["annual", "Annual"], ["monthly", "Monthly"]] };
+
+  // A view says which source feeds each map layer:
+  //   { aod, smoke, smokeStyle: "fill" | "line", fire, fireField: "det" | "frp" }
+  const phases = {
+    global: {
+      title: "Global Aerosols and Observed Wildfire Smoke",
+      time: () => annualTime(2003, 2024),
+      options: () => [{ key: "layer", choices: [["aod", "AOD"], ["smoke", "HMS smoke"], ["combined", "Combined"]] }],
+      highlight: [],
+      view: s => ({
+        aod: s.layer !== "smoke" ? "aod" : null,
+        smoke: s.layer !== "aod" ? "smoke" : null,
+        smokeStyle: s.layer === "combined" ? "line" : "fill"
+      }),
+      chart: () => ({ yLabel: "Mean AOD", fmt: fmt3,
+        series: [{ name: "Global average (area-weighted)", color: "#167d85", values: globalSeries }] })
+    },
+    canada: {
+      title: "Canada: Wildfire Smoke and Aerosols",
+      time: s => s.scale.canada === "monthly" ? monthlyTime(2005, 2024) : annualTime(2005, 2024),
+      options: () => [{ key: "metric", choices: [["smoke", "Smoke days"], ["aod", "AOD"]] }, scaleOption],
+      highlight: ["Canada"],
+      view: s => {
+        const monthly = s.scale.canada === "monthly";
+        return s.metric === "aod"
+          ? { aod: monthly ? "aod-na" : "aod" }
+          : { smoke: monthly ? "smoke-m" : "smoke", smokeStyle: "fill" };
+      },
+      chart: s => {
+        const sc = s.scale.canada;
+        return s.metric === "aod"
+          ? { yLabel: "Mean AOD", fmt: fmt3, series: [{ name: "Canada average AOD", color: "#c2410c", values: series.canadaAod[sc] }] }
+          : { yLabel: "Smoke days", fmt: fmt1, series: [{ name: `Canada average, smoke days per cell per ${sc === "monthly" ? "month" : "year"}`, color: "#2563eb", values: series.canadaSmoke[sc] }] };
+      }
+    },
+    australia: {
+      title: "Australia: Fires and Aerosols",
+      time: s => s.scale.australia === "monthly" ? monthlyTime(2003, 2024) : annualTime(2003, 2024),
+      options: s => [
+        { key: "metric", choices: [["detections", "Detections"], ["frp", "Median FRP", s.scale.australia !== "monthly"], ["aod", "AOD"]] },
+        scaleOption],
+      highlight: ["Australia"],
+      view: s => {
+        const monthly = s.scale.australia === "monthly";
+        if (s.metric === "aod") return { aod: monthly ? "aod-au" : "aod" };
+        return { fire: monthly ? "fire-m" : "fire-a", fireField: s.metric === "frp" ? "frp" : "det" };
+      },
+      chart: s => {
+        const sc = s.scale.australia;
+        if (s.metric === "aod") return { yLabel: "Mean AOD", fmt: fmt3, series: [{ name: "Australia average AOD", color: "#c2410c", values: series.ausAod[sc] }] };
+        if (s.metric === "frp") return { yLabel: "Median FRP (MW)", fmt: fmt1, series: [{ name: "Median fire radiative power, all Australian fires", color: "#9d174d", values: series.ausFrp.monthly }] };
+        return { yLabel: "Detections", fmt: fmt0, series: [{ name: `Fire detections per ${sc === "monthly" ? "month" : "year"}, all of Australia`, color: "#be185d", values: series.ausDetections[sc] }] };
+      }
+    },
+    pollution: {
+      title: "Persistent Pollution: India and China",
+      time: () => annualTime(2003, 2024),
+      options: () => [],
+      highlight: ["India", "China"],
+      view: () => ({ aod: "aod" }),
+      chart: () => ({ yLabel: "Mean AOD", fmt: fmt3, series: [
+        { name: "India", color: "#2563eb", values: indiaSeries },
+        { name: "China", color: "#0d9488", values: chinaSeries }] })
+    },
+    sahara: {
+      title: "Saharan Dust",
+      time: () => annualTime(2003, 2024),
+      options: () => [],
+      highlight: SAHARA_COUNTRIES,
+      view: () => ({ aod: "aod" }),
+      chart: () => ({ yLabel: "Mean AOD", fmt: fmt3, series: [
+        { name: "Sahara-region countries", color: "#d97706", values: saharaSeries },
+        { name: "India", color: "#2563eb", values: indiaSeries },
+        { name: "China", color: "#0d9488", values: chinaSeries }] })
     }
+  };
 
-    // ----- Play and pause -----
+  // Shared state; each phase keeps its own time value and scale
+  const state = {
+    phase: null,
+    t: { global: 2023, canada: 2023, australia: mIndex(2019, 12), pollution: 2011, sahara: 2015 },
+    scale: { global: "annual", canada: "annual", australia: "monthly", pollution: "annual", sahara: "annual" },
+    layer: "combined",
+    metric: "smoke"
+  };
+  const phase = () => phases[state.phase];
+  const now = () => state.t[state.phase];
+  const isMonthly = () => state.scale[state.phase] === "monthly";
+  const timeCfg = () => phase().time(state);
 
-    function stop() {
-
-        if (timer) {
-            timer.stop();
-            timer = null;
-        }
-
-        playButton.text("▶ Play");
-
+  // Switch a phase between annual and monthly, keeping the reader in the same year
+  function setScale(scale) {
+    const p = state.phase;
+    if (state.scale[p] === scale) return;
+    const t = state.t[p];
+    state.scale[p] = scale;
+    const cfg = timeCfg();
+    if (scale === "monthly") {
+      // Jump to that year's peak month on the current chart, or July if it isn't loaded yet
+      const vals = (phase().chart(state).series[0].values ?? []).filter(v => mYear(v.t) === t && Number.isFinite(v.y));
+      state.t[p] = vals.length ? d3.greatest(vals, v => v.y).t : mIndex(t, 7);
+    } else {
+      state.t[p] = mYear(t);
     }
+    state.t[p] = Math.max(cfg.min, Math.min(cfg.max, state.t[p]));
+    if (state.metric === "frp" && scale === "annual") state.metric = "detections";
+  }
 
-    playButton.on("click", () => {
+  // ---------- Controls above the map ----------
+  const controls = d3.select("#intro-controls");
+  let player = null; // rebuilt with the controls whenever the phase or scale changes
 
-        if (timer) {
-            stop();
-            return;
-        }
+  function stopPlay() {
+    player?.stop();
+  }
 
-        if (selectedYear >= 2024) {
-            setYear(2003);
-        }
-
-        playButton.text("❚❚ Pause");
-
-        timer = d3.interval(() => {
-
-            if (selectedYear >= 2024) {
-                stop();
-                return;
-            }
-
-            setYear(selectedYear + 1);
-
-        }, 900);
-
+  function buildControls() {
+    const cfg = timeCfg();
+    stopPlay();
+    controls.html("");
+    player = createPlayer(controls.append("button").attr("type", "button").attr("class", "intro-play").text("▶ Play"), {
+      get: now,
+      set: v => { state.t[state.phase] = v; render(); },
+      min: () => timeCfg().min,
+      max: () => timeCfg().max,
+      interval: () => timeCfg().speed
     });
 
-    slider.on("input", function() {
+    const time = controls.append("label").attr("class", "intro-time");
+    time.append("strong").attr("class", "intro-time-value");
+    time.append("input").attr("type", "range").attr("min", cfg.min).attr("max", cfg.max).attr("step", 1)
+      .attr("aria-label", isMonthly() ? "Month" : "Year")
+      .on("input", function () { stopPlay(); state.t[state.phase] = +this.value; render(); });
 
-        stop();
-        setYear(+this.value);
+    for (const group of phase().options(state)) {
+      controls.append("div").attr("class", "intro-options").attr("role", "group").attr("data-key", group.key)
+        .selectAll("button").data(group.choices).join("button")
+        .attr("type", "button").text(d => d[1])
+        .property("disabled", d => !!d[2])
+        .attr("title", d => d[2] ? "Only available in the monthly view" : null)
+        .on("click", (event, d) => {
+          stopPlay();
+          if (group.key === "scale") { setScale(d[0]); buildControls(); }
+          else state[group.key] = d[0];
+          render();
+        });
+    }
+  }
 
+  // ---------- Legend ----------
+  function renderLegend(view) {
+    const parts = [];
+    const sc = isMonthly() ? "monthly" : "annual";
+    if (view.aod) {
+      parts.push(`<span>AOD ${AOD_MIN}</span><div class="bar" style="background:${gradient(aodStops)}"></div><span>${AOD_MAX}+</span>` +
+        "<span class='gap'></span><span class='nodata-key'></span><span>No AOD retrieval</span>");
+    }
+    if (view.smoke && view.smokeStyle === "fill") {
+      parts.push(`<span>0</span><div class="bar" style="background:${gradient(smokeStops(SMOKE_MAX[sc]))}"></div><span>${SMOKE_MAX[sc]}${sc === "annual" ? "+" : ""} smoke days per ${sc === "monthly" ? "month" : "year"}</span>`);
+    }
+    if (view.smoke && view.smokeStyle === "line") parts.push("<span class='gap'></span><span class='outline-key'></span><span>HMS smoke observed</span>");
+    if (view.fire) {
+      const cap = view.fireField === "frp" ? fireCaps.monthly.frp : fireCaps[sc].det;
+      const what = view.fireField === "frp" ? " MW median fire power" : ` detections per cell per ${sc === "monthly" ? "month" : "year"}`;
+      parts.push(`<span>0</span><div class="bar" style="background:${gradient(fireStops(cap, view.fireField !== "frp"))}"></div><span>${fmt0(cap)}+${what}</span>`);
+    }
+    const needsMonthly = [view.aod, view.smoke, view.fire].some(v => v && v !== "aod" && v !== "smoke");
+    let note = "";
+    if (needsMonthly && !monthlyReady) note = "Loading monthly data…";
+    else if (view.smoke && (isMonthly() ? mYear(now()) : now()) < 2005) note = "HMS smoke records begin in 2005, so the smoke layer is empty here.";
+    else if (view.smoke) note = "HMS covers North America and nearby waters only. A blank cell means no observation, not necessarily clean air.";
+    else if (view.fire) note = "MODIS active-fire detections per 2° cell. FRP (fire radiative power) is the energy a fire gives off, in megawatts.";
+    d3.select("#intro-legend").html(parts.join("") + (note ? `<span class="note">${note}</span>` : ""));
+  }
+
+  // ---------- D3 chart under the map (click or drag to choose the year or month) ----------
+  const chartBox = d3.select("#intro-chart");
+
+  function renderChart() {
+    const spec = phase().chart(state);
+    const cfg = timeCfg();
+    const W = 640, H = 165, m = { top: 22, right: 16, bottom: 26, left: 52 };
+    chartBox.html("");
+    const svg = chartBox.append("svg").attr("viewBox", `0 0 ${W} ${H}`)
+      .attr("role", "img").attr("aria-label", `${spec.yLabel} over time. Click to choose a ${isMonthly() ? "month" : "year"}.`);
+
+    const all = spec.series.flatMap(s => s.values).filter(d => Number.isFinite(d.y));
+    if (!all.length) {
+      svg.append("text").attr("x", W / 2).attr("y", H / 2).attr("text-anchor", "middle").attr("class", "chart-loading").text("Loading monthly data…");
+      return;
+    }
+    const x = d3.scaleLinear().domain([cfg.min, cfg.max]).range([m.left, W - m.right]);
+    const y = d3.scaleLinear().domain([0, d3.max(all, d => d.y) * 1.12]).nice().range([H - m.bottom, m.top]);
+    svg.append("g").attr("class", "axis").attr("transform", `translate(${m.left},0)`)
+      .call(d3.axisLeft(y).ticks(4).tickFormat(y.domain()[1] < 5 ? d3.format(".2f") : d3.format("~s")).tickSizeOuter(0));
+    svg.append("text").attr("class", "axis-label").attr("transform", "rotate(-90)")
+      .attr("x", -(H - m.bottom + m.top) / 2).attr("y", 12).attr("text-anchor", "middle").text(spec.yLabel);
+    const xAxis = d3.axisBottom(x).tickFormat(cfg.tickFormat).tickSizeOuter(0);
+    if (cfg.tickValues) xAxis.tickValues(cfg.tickValues); else xAxis.ticks(Math.min(11, cfg.max - cfg.min));
+    svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.bottom})`).call(xAxis);
+
+    const t = now();
+    const line = d3.line().defined(d => Number.isFinite(d.y)).x(d => x(d.t)).y(d => y(d.y));
+    spec.series.forEach((s, i) => {
+      svg.append("path").datum(s.values).attr("fill", "none").attr("stroke", s.color)
+        .attr("stroke-width", isMonthly() ? 1.4 : 2.2).attr("d", line);
+      const sel = s.values.find(v => v.t === t);
+      if (sel && Number.isFinite(sel.y)) {
+        svg.append("circle").attr("cx", x(t)).attr("cy", y(sel.y)).attr("r", 4.5)
+          .attr("fill", s.color).attr("stroke", "white").attr("stroke-width", 1.5);
+      }
+      const item = svg.append("g").attr("class", "chart-legend").attr("transform", `translate(${m.left + 8 + i * 175},10)`);
+      item.append("line").attr("x2", 14).attr("stroke", s.color).attr("stroke-width", 3);
+      const v = sel && Number.isFinite(sel.y) ? `: ${spec.fmt(sel.y)}` : "";
+      item.append("text").attr("x", 19).attr("y", 4).text(`${s.name}${v}`);
     });
 
-    // ----- Initial display -----
+    svg.append("line").attr("class", "chart-now").attr("x1", x(t)).attr("x2", x(t)).attr("y1", m.top).attr("y2", H - m.bottom);
+    svg.append("text").attr("class", "chart-now-label").attr("x", x(t)).attr("y", H - m.bottom - 4)
+      .attr("text-anchor", x(t) > W - 60 ? "end" : x(t) < m.left + 30 ? "start" : "middle").text(cfg.label(t));
 
-    setYear(2003);
+    const pick = event => {
+      const v = Math.round(x.invert(d3.pointer(event, svg.node())[0]));
+      const clamped = Math.max(cfg.min, Math.min(cfg.max, v));
+      if (clamped !== now()) { stopPlay(); state.t[state.phase] = clamped; render(); }
+    };
+    svg.append("rect").attr("class", "chart-hit").attr("x", m.left).attr("y", m.top)
+      .attr("width", W - m.left - m.right).attr("height", H - m.top - m.bottom)
+      .on("click", pick)
+      .call(d3.drag().on("drag", pick));
+  }
 
-})().catch(error => {
+  // ---------- Render the current state onto the globe ----------
+  function render() {
+    const p = phase();
+    const t = now();
+    const cfg = timeCfg();
+    const view = p.view(state);
+    const sc = isMonthly() ? "monthly" : "annual";
 
-    console.error("Sahara explorer failed to load:", error);
+    controls.select(".intro-time-value").text(cfg.label(t));
+    controls.select(".intro-time input").property("value", t).attr("aria-valuetext", cfg.label(t));
+    for (const group of p.options(state)) {
+      controls.select(`.intro-options[data-key="${group.key}"]`).selectAll("button")
+        .classed("active", d => d[0] === (group.key === "scale" ? sc : state[group.key]));
+    }
 
-    d3.select("#sahara-map")
-        .append("text")
-        .attr("x", 20)
-        .attr("y", 30)
-        .text("Unable to load Sahara data. Check the browser console.");
+    map.getSource("aod").setData((view.aod && geojson(view.aod, t)) || emptyFC);
+    map.getSource("smoke").setData((view.smoke && geojson(view.smoke, t)) || emptyFC);
+    map.getSource("fire").setData((view.fire && geojson(view.fire, t)) || emptyFC);
+    map.setLayoutProperty("aod-fill", "visibility", view.aod ? "visible" : "none");
+    map.setLayoutProperty("smoke-fill", "visibility", view.smoke && view.smokeStyle === "fill" ? "visible" : "none");
+    map.setLayoutProperty("smoke-line", "visibility", view.smoke && view.smokeStyle === "line" ? "visible" : "none");
+    map.setLayoutProperty("fire-fill", "visibility", view.fire ? "visible" : "none");
+    if (view.smoke) {
+      map.setPaintProperty("smoke-fill", "fill-color", ["interpolate", ["linear"], ["get", "days"], ...smokeStops(SMOKE_MAX[sc])]);
+    }
+    if (view.fire) {
+      const frp = view.fireField === "frp";
+      const cap = frp ? fireCaps.monthly.frp : fireCaps[sc].det;
+      map.setPaintProperty("fire-fill", "fill-color", ["interpolate", ["linear"], ["get", view.fireField], ...fireStops(cap, !frp)]);
+    }
+    map.setFilter("highlight", ["in", ["get", "name"], ["literal", p.highlight]]);
 
+    renderLegend(view);
+    renderChart();
+  }
+
+  function setPhase(name) {
+    if (state.phase === name) return;
+    stopPlay();
+    state.phase = name;
+    d3.select("#intro-phase-title").text(phase().title);
+  }
+
+  // ---------- Step -> phase, state and camera ----------
+  const WORLD_ZOOM = 1.75; // whole globe fits a ~700px-tall map
+  let label = null;
+
+  function applyStep(step) {
+    const ds = step.dataset;
+    stopPlay();
+    setPhase(ds.phase || "global");
+    if (ds.scale) state.scale[state.phase] = ds.scale;
+    if (ds.year) state.t[state.phase] = +ds.year;
+    if (ds.month) state.t[state.phase] = parseMonth(ds.month);
+    if (ds.layer) state.layer = ds.layer;
+    if (ds.metric) state.metric = ds.metric;
+    buildControls();
+    render();
+
+    // Zoom levels in the HTML assume an ~800px-wide map; scale for other sizes
+    const camera = ds.zoom === "world"
+      ? { center: [-35, 25], zoom: Math.max(0, WORLD_ZOOM + Math.log2(Math.min(container.clientWidth, container.clientHeight) / 700)) }
+      : { center: [+ds.lng, +ds.lat], zoom: Math.max(0, +ds.zoom + Math.log2(container.clientWidth / 800)) };
+    if (reduceMotion) map.jumpTo(camera);
+    else map.flyTo({ ...camera, duration: 1800, essential: false });
+
+    label?.remove();
+    label = null;
+    if (ds.label) {
+      const el = document.createElement("div");
+      el.className = "intro-label";
+      el.innerHTML = ds.label;
+      label = new maplibregl.Marker({ element: el, anchor: "bottom", offset: [0, -4] })
+        .setLngLat([+ds.labelLng, +ds.labelLat])
+        .addTo(map);
+    }
+  }
+
+  // ---------- Hover readout ----------
+  const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "intro-popup", offset: 10 });
+
+  map.on("mousemove", e => {
+    // Points in the space around the globe would otherwise snap to its edge
+    if (map.transform.isPointOnMapSurface && !map.transform.isPointOnMapSurface(e.point)) { popup.remove(); return; }
+    const { lng, lat } = e.lngLat;
+    const t = now();
+    const view = phase().view(state);
+    const per = isMonthly() ? "month" : "year";
+    const country = map.queryRenderedFeatures(e.point, { layers: ["land"] })[0]?.properties.name;
+
+    let html = `<strong>${country ? displayNameOf(country) : "Ocean"} · ${timeCfg().label(t)}</strong>`;
+    if (view.aod) {
+      const aod = lookup(view.aod, t).get(snapAod(lng, lat))?.aod;
+      html += `<br>AOD: ${Number.isFinite(aod) ? aod.toFixed(3) : "no retrieval"}`;
+    }
+    if (view.smoke) {
+      const s = lookup(view.smoke, t).get(snapAod(lng, lat));
+      const year = isMonthly() ? mYear(t) : t;
+      html += year < 2005 ? "<br>HMS records begin in 2005"
+        : s ? `<br>Smoke days this ${per}: ${s.smoke_days}${s.heavy_days ? ` (${s.heavy_days} heavy)` : ""}`
+        : lng > 16 || lat < -3 ? "<br>Outside HMS coverage" : "<br>No HMS smoke recorded";
+    }
+    if (view.fire) {
+      const f = lookup(view.fire, t).get(snapFire(lng, lat));
+      html += !f ? "<br>No fire detections"
+        : `<br>Fire detections: ${f.detections.toLocaleString()}` + (Number.isFinite(f.median_frp) ? `<br>Median FRP: ${f.median_frp.toFixed(1)} MW` : "");
+    }
+    popup.setLngLat(e.lngLat).setHTML(html).addTo(map);
+  });
+  map.getCanvas().addEventListener("mouseleave", () => popup.remove());
+
+  ready = true;
+  applyStep(activeStep);
+
+})().catch(err => {
+  console.error("Intro globe failed to load:", err);
+  const el = document.getElementById("intro-map");
+  if (el) el.insertAdjacentHTML("beforeend", "<p class='intro-fallback'>Unable to load the globe. Check the browser console.</p>");
 });
